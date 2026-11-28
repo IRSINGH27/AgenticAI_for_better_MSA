@@ -187,6 +187,7 @@ AI/
 | [FlowChart.md](FlowChart.md) | **How the AI works end-to-end** — 8 Mermaid diagrams: big picture, loop, decision engine (rules → LLM → overrides), tools, ESM, knowledge/RAG, batch build, reporting |
 | [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | Good vs bad scoring: gap fraction, Shannon conservation, Hill q0/q1/q2, thresholds |
 | [ContactPairMapping.md](ContactPairMapping.md) | Ideas for contact-pair maps (MI / ESM attention) to protect contact regions from trimming |
+| [benchmark/README.md](benchmark/README.md) | **BAliBASE benchmark harness** — SP/TC scoring, baselines, Optuna tuning, learned-policy plan |
 | [HANDOFF.md](HANDOFF.md) | Complete project handoff / architecture reference |
 | [FutureUpdates.md](FutureUpdates.md) | Roadmap |
 
@@ -205,6 +206,21 @@ The pipeline computes 14 alignment quality metrics (formulas and good/bad thresh
 - Percentage of well-aligned columns
 
 Full decision flow (rules, LLM, overrides) is diagrammed in [FlowChart.md](FlowChart.md).
+
+## Benchmark (SP/TC ground truth)
+
+Scores the pipeline against reference alignments instead of internal heuristics (gap/Hill only):
+
+```bash
+conda run -n bench python benchmark/bench_runner.py --dataset bali3 --method all --resume
+conda run -n bench python benchmark/report.py --corr    # leaderboard + glossary + best result
+conda run -n bench python benchmark/opt_tune.py --sampler tpe --trials 30 --resume
+```
+
+- **Datasets**: BAliBASE v3, PREFAB4, OXBench, SABRE (Edgar bench bundle) + `qscore/` reference scores from 13 published aligners (oracle baseline)
+- **Metrics**: SP (sum-of-pairs) and TC (total column) vs reference; lowercase columns are non-assessment (qscore-compatible)
+- **Report**: mean+median runtime, conserved (≥30% id) vs diverse (<30%) split, per-BAliBASE-class table (ref11..ref50), metric-vs-SP correlations, full column glossary
+- **Direction**: sweep tools/params on a BAliBASE train split (SP/TC supervised) → learn `bali_policy.json` (which tool/strategy/threshold per alignment type) → inject as `BALIBASE POLICY` context into the LLM decision prompt, while the knowledge base keeps doing type-aware warm start on novel sequences
 
 ## Knowledge Base Builder
 

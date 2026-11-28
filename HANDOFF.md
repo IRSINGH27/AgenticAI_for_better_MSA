@@ -311,6 +311,18 @@ User FASTA File
 
 ## 7. Pending Tasks
 
+### Current sprint: BAliBASE learned policy — branch `feat/balibase-learned-policy`
+(Plan approved 2026-11-28; details in Update Log Nov 28. main + tag `baseline-pre-bali` frozen at `0d2a6a3`.)
+- [x] P0.0 branch/tag + `.gitignore` (backups/, knowledge_learn/, logs_learn/)
+- [x] P0.1 KB backup `backups/knowledge_20261128_0959/` (gzip verified)
+- [x] P0.2 `benchmark/report.py` rewrite (timestamp, glossary, best result, mean/median, diversity + class splits, lengths, gap%)
+- [ ] P1 `benchmark/labels.py`, `features.py`, `split.py` → results/{labels,features,split}.jsonl
+- [ ] P2 `benchmark/sweep.py` cheap stage (386 cases, no LLM), then ESM stratified ~120
+- [ ] P3 `benchmark/learn_policy.py` + `evaluate.py` → `knowledge/bali_policy.json` + `benchmark/policies/` snapshot
+- [ ] P4 Store B: `sequence_type` per experiment, `type_stats.toon.gz`, type-aware warm start
+- [ ] P5 `run_pipeline(policy=heuristic|bali|learned)`, prompt blocks (BALIBASE POLICY vs WARM START), `pipeline_case.py --policy`
+- [ ] P6 evaluate on test split (policy vs heuristics vs mafft/muscle vs qscore oracle), per-class report
+
 ### High Priority
 - [ ] Run batch builder on all 30,007 Pfam families
 - [ ] Test warm start effectiveness as KB grows
@@ -610,6 +622,7 @@ Other observations:
 
 ## 17. Next Recommended Steps
 
+0. **Continue the learned-policy sprint** on branch `feat/balibase-learned-policy` (state + checklist in §7 and Update Log Nov 28): next is **P1 `benchmark/labels.py`** (parse `qscore/` oracle + class from case id). `main` stays frozen at `0d2a6a3` / tag `baseline-pre-bali`.
 1. **Run fresh batch build** — `./build.sh` (wipes knowledge/+logs/, starts full 30k Pfam run, PID in `logs/batch_knowledge.pid` + `build.pid`); or `./build.sh --resume` after interrupt
 2. **Monitor batch health** — `tail -f logs/batch_knowledge.log`; consecutive `Read timed out` = Ollama wedged → `sudo systemctl restart ollama` → `./build.sh --resume`
 3. **If Ollama keeps wedging**: reduce prompt size (cap `rag_context` in `ai_controller._build_prompt`), or switch batch to a smaller model, or add Ollama keep-alive/queue tuning
@@ -631,6 +644,17 @@ Other observations:
 ---
 
 ## 18. Continuation Plan (for new session)
+
+### Step 0: Branch + safety-net state (learned-policy sprint)
+```bash
+cd /home/user/AI
+git branch --show-current      # expect: feat/balibase-learned-policy (all new work)
+git status                     # expect: clean at start of session
+git log --oneline -3           # baseline: baseline-pre-bali @ 0d2a6a3 (main frozen, do NOT touch)
+ls backups/knowledge_20261128_0959/   # KB backup (restore: cp -a .../* knowledge/)
+# isolate KB/logs when running learning loops:
+export MSA_KNOWLEDGE_DIR=knowledge_learn MSA_LOGS_DIR=logs_learn
+```
 
 ### Step 1: Verify environment
 ```bash
@@ -813,3 +837,27 @@ When continuing, ask user:
 - **`build.sh` launcher**: default wipes `knowledge/` + `logs/` then starts full batch with AI-env python; `--resume` keeps KB; PID → `logs/batch_knowledge.pid` + `build.pid`; log → `logs/batch_knowledge.log`
 - **Docs**: README / HANDOFF / FutureUpdates updated for gentle trims, thr filter, `./build.sh`
 - **KB wiped then rebuilt**: fresh `./build.sh` launched **2026-11-11 11:11** — PID `logs/batch_knowledge.pid` = **18777** (parent spawn 1843), log `logs/batch_knowledge.log`, `esm_post=if_bad`, gentle trims only
+
+### November 21, 2026: GitHub publication + docs
+- Repo: https://github.com/IRSINGH27/AgenticAI_for_better_MSA (Apache-2.0 LICENSE from GitHub, merged keeping local README)
+- Docs added: `FlowChart.md` (8 Mermaid diagrams, 0/A-G, paren-in-subgraph parse fixed, validated 8/8 via mermaid-cli), `ContactPairMapping.md` (C1-C5 sources, U1-U10 uses), `REPO_DESCRIPTION.md`
+- README: "Why this pipeline" (ESM scores residues not gaps; indels = signal in deep phylogeny), documentation tables
+- `.gitignore` hardened: knowledge/, logs/, benchmark/results/, WORKSTATION_*, LINKEDIN_POST.md; `.gitkeep` placeholders on remote for data/models/knowledge/logs/tmp/pipeline
+
+### November 27, 2026: Benchmark harness + ESM fix + KB env overrides (commits `de5ee2d`, `5874f08`, `0d2a6a3`)
+- New conda env **`bench`** (py3.11, numpy/scipy/pandas/matplotlib/sklearn + optuna)
+- `benchmark/`: `PLAN.md`, `README.md`, `env.yml`, `setup.sh`, `download_data.sh`, `sp_tc.py` (SP/TC scorer, qscore-style lowercase masking, `--selftest` 5/5), `bench_runner.py` (mafft/muscle/pipeline, timeout+killpg, resume JSONL), `pipeline_case.py` (pipeline under AI env), `opt_tune.py` (Optuna random/tpe), `report.py`
+- Data: Edgar `bench.tar.gz` → `benchmark/data/bench1.0/` (bali3 = BAliBASE v3 386 cases + **qscore/ oracle**: 13 methods × 386 cases SP+TC; bali3pdb, prefab4, ox, oxx, sabre)
+- ESM fix (`de5ee2d`): `esm_aligner._star_align` reindex bug collapsed alignments to ~4 cols (rows diverged → `zip(*rows)` truncated); rewritten with merge-based remap → 30/30 tests
+- KB/log isolation (`5874f08`): `MSA_KNOWLEDGE_DIR` / `MSA_LOGS_DIR` env overrides in config/rag_store/rag_retrieve/tfidf_sparse/rag_advanced/logger
+- First results (10 bali3 cases × 3): mafft SP 0.670 / muscle 0.728 / pipeline 0.147 — **pipeline's ESM probe (gap∈[0.12,0.40] → esm2) hurts BAliBASE** (rule-driven, not LLM)
+- Batch knowledge (PID 974303, started Nov 16) **killed on request 2026-11-28**; sidecar ≈818 families; Ollama not running
+
+### November 28, 2026: P0 — branch isolation, KB backup, report rewrite (current sprint)
+**Plan (approved): learn the decision policy from BAliBASE SP/TC; keep the MSA-runs KB as a side channel for warm start on novel sequences.**
+- **P0.0 git isolation**: tag `baseline-pre-bali` = `0d2a6a3` (last known-good main); **all new work on branch `feat/balibase-learned-policy`** (main frozen); `.gitignore` += `backups/`, `knowledge_learn/`, `logs_learn/`
+- **P0.1 KB backup**: `backups/knowledge_20261128_0959/` (160M, all 5 `.gz` pass `gzip -t`) — restore with `cp -a backups/knowledge_20261128_0959/* knowledge/`
+- **P0.2 `benchmark/report.py` rewritten**: header w/ timestamp + row counts, leaderboard (mean+median runtime, gap%, aln_len, input_len), best result callout, conserved/diverse split via `info/pctids.txt` (≥30% id vs <30%), by-class table (ref11..ref50), correlations `--corr`, CSV `--csv`, full column glossary
+- **KB isolation for learning runs**: `export MSA_KNOWLEDGE_DIR=knowledge_learn MSA_LOGS_DIR=logs_learn` (dirs created; main `knowledge/` stays pristine)
+- **Learning plan (P1-P6)**: P1 labels/features/split (qscore oracle + class from case id, group BB/BBS by base ID, 60/20/20 seed 42) → P2 `sweep.py` (no LLM: 5 MAFFT strategies/muscle/esm2/trims/combos; cheap 386 + ESM stratified ~120) → P3 `learn_policy.py` + `evaluate.py` → `knowledge/bali_policy.json` + snapshot `benchmark/policies/` → P4 Store B: `sequence_type` in experiments, `type_stats.toon.gz`, type-aware warm start → P5 `policy=heuristic|bali|learned` + prompt blocks (BALIBASE POLICY / WARM START precedence) → P6 per-class report
+- **Locked decisions**: group BB/BBS by base ID; ESM on ~120 cases; LLM stays production decider (`policy="bali"`), policy-only for sweeps; SP/TC-preserving trim; gentle-trim whitelist unchanged

@@ -45,6 +45,14 @@
 - **Learned ESM threshold hygiene**: bands with lo < 0.10 ignored (prevents thr=0 spam); watch `esm_gap_stats.toon.gz` as KB grows
 - **Indel preservation**: only gentle trims allowed — if gap still collapses to 0 without a trim, inspect ESM star-aligner gap handling
 
+### In progress (November 2026): BAliBASE supervised policy learning
+**What:** Learn *every* decision parameter (when to switch tool, which MAFFT strategy, ESM probe band/threshold, trim trigger/strategy, accept thresholds, esm_post, iteration budget) from BAliBASE **SP/TC ground truth** instead of gap/Hill heuristics, and classify alignments into BAliBASE reference classes (ref11 equidistant … ref50 repeats) from runtime features.
+**Two learning channels:**
+1. **Supervised (BAliBASE)**: `benchmark/sweep.py` runs tools/params with no LLM on a train split → SP/TC per action → `learn_policy.py` fits a per-class threshold table + feature→class tree → `knowledge/bali_policy.json` (+ committed snapshot in `benchmark/policies/`). Injected into the LLM prompt as `BALIBASE POLICY` block (`policy="bali"`), or used directly without the LLM (`policy="learned"`, fast path for sweeps).
+2. **Self-supervised (MSA-runs KB, on the side)**: existing `knowledge/experiments` enriched with `sequence_type` and `type_stats.toon.gz` (which strategy worked for which sequence type) → type-aware warm start for **novel** families, unchanged in production.
+**Status:** branch `feat/balibase-learned-policy` (main frozen at tag `baseline-pre-bali`); P0 done (branch isolation, KB backup `backups/knowledge_20261128_0959/`, report rewrite), P1-P6 checklist in HANDOFF §7.
+**Locked decisions:** BB/BBS grouped by base id in splits; ESM swept on ~120 stratified cases; LLM stays the production decider with policy in context; trim optimized to preserve SP/TC; gentle trims only.
+
 ### Phase 2: Alignment Quality Predictor (Medium Priority)
 **What:** Use pLM perplexity to predict alignment difficulty before running tools
 **Why:** Smarter tool selection — hard sequences need MUSCLE/strategies, easy ones MAFFT auto
