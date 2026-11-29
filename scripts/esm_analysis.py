@@ -166,23 +166,28 @@ def _needleman_wunsch_with_position_gaps(
     n = len(seq1)
     m = len(seq2)
 
+    # penalties cover original (ungapped) positions only; the growing center
+    # alignment can be longer — clamp to gap_extend beyond the table
+    def _g(pen: torch.Tensor, idx: int) -> float:
+        return pen[idx].item() if idx < pen.shape[0] else gap_extend
+
     res_sim = cosine_similarity_matrix(embs1, embs2) if embs1.numel() > 0 and embs2.numel() > 0 else torch.zeros(n, m)
 
     score = [[0.0] * (m + 1) for _ in range(n + 1)]
     trace = [[0] * (m + 1) for _ in range(n + 1)]
 
     for i in range(1, n + 1):
-        score[i][0] = score[i-1][0] + gap_penalties1[i-1].item()
+        score[i][0] = score[i-1][0] + _g(gap_penalties1, i-1)
         trace[i][0] = 1
     for j in range(1, m + 1):
-        score[0][j] = score[0][j-1] + gap_penalties2[j-1].item()
+        score[0][j] = score[0][j-1] + _g(gap_penalties2, j-1)
         trace[0][j] = 2
 
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             match = score[i-1][j-1] + res_sim[i-1, j-1].item()
-            delete = score[i-1][j] + gap_penalties1[i-1].item()
-            insert = score[i][j-1] + gap_penalties2[j-1].item()
+            delete = score[i-1][j] + _g(gap_penalties1, i-1)
+            insert = score[i][j-1] + _g(gap_penalties2, j-1)
 
             if match >= delete and match >= insert:
                 score[i][j] = match
@@ -224,16 +229,32 @@ def refine_gaps(fasta_text: str, alignment: str, alpha: float = 2.0,
     sequences = parse_sequences(alignment)
     if not sequences or len(sequences) < 2:
         return alignment, {"gap_refined": False, "gap_changes": 0}
+    # keep original record names — the SP/TC scorer matches sequences by name,
+    # so renaming to seq_0.. would score 0 against the reference
+    headers = [ln[1:].strip() for ln in alignment.splitlines()
+               if ln.startswith(">")]
+    if len(headers) != len(sequences):
+        headers = []
+
+    clean_seqs = [s.replace("-", "") for s in sequences]
 
     print(f"  ESM refine: Computing residue embeddings...")
     residue_data = compute_residue_embeddings(fasta_text)
-    residue_embs = [entry["embeddings"] for entry in residue_data]
+    # pair by sequence CONTENT: MAFFT/MUSCLE reorder records, so pairing by
+    # index mixes up embeddings vs sequences (length mismatch -> IndexError,
+    # or worse, silently wrong similarities)
+    emb_by_seq = {}
+    for entry in residue_data:
+        key = (entry.get("sequence") or "").replace("-", "").upper()
+        if key and key not in emb_by_seq:
+            emb_by_seq[key] = entry["embeddings"]
+    residue_embs = [emb_by_seq.get(s.upper(), torch.zeros(0))
+                    for s in clean_seqs]
 
     print(f"  ESM refine: Computing residue probabilities...")
     prob_data = compute_residue_probabilities(fasta_text)
 
     print(f"  ESM refine: Computing position-specific gap penalties (alpha={alpha})...")
-    clean_seqs = [s.replace("-", "") for s in sequences]
     gap_penalties = _compute_position_gap_penalties(clean_seqs, prob_data, gap_open, alpha)
 
     original_gaps = sum(s.count("-") for s in sequences)
@@ -261,6 +282,7 @@ def refine_gaps(fasta_text: str, alignment: str, alpha: float = 2.0,
     center = total_scores.index(max(total_scores))
     center_embs = residue_embs[center]
     aligned = [list(clean_seqs[center])]
+    aligned_idx = [center]          # parallel to aligned: which input seq
 
     for i in range(n):
         if i == center:
@@ -305,14 +327,21 @@ def refine_gaps(fasta_text: str, alignment: str, alpha: float = 2.0,
 
         new_aligned.append(list(a2))
         aligned = new_aligned
+        aligned_idx.append(i)
 
-    refined_seqs = ["".join(col) for col in zip(*aligned)]
+    # zip(*aligned) would transpose sequences into columns (nseq records of
+    # nchar each) — join each sequence list directly
+    refined_seqs = ["".join(s) for s in aligned]
     new_gaps = sum(s.count("-") for s in refined_seqs)
     gap_changes = abs(new_gaps - original_gaps)
 
     output_lines = []
     for idx, seq in enumerate(refined_seqs):
-        output_lines.append(f">seq_{idx}")
+        if headers and idx < len(aligned_idx):
+            name = headers[aligned_idx[idx]]
+        else:
+            name = f"seq_{idx}"
+        output_lines.append(f">{name}")
         for i in range(0, len(seq), 80):
             output_lines.append(seq[i:i+80])
 

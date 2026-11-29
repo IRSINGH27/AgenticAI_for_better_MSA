@@ -35,8 +35,38 @@ def parse_fasta(text: str) -> Dict[str, str]:
     return {k: "".join(v).replace(".", "-") for k, v in seqs.items()}
 
 
-def _columns(aln: Dict[str, str], ids: List[str]) -> List[Dict[str, Tuple[int, str]]]:
-    """Per column: {id: (residue_index, char)} for non-gap chars."""
+def _map_to_ref(pred_seq: str, ref_seq: str) -> Dict[int, int]:
+    """pred residue occurrence # -> residue index in the reference sequence.
+
+    Trimal-style trims DELETE residues; indexing by position-in-alignment
+    would shift every subsequent index and make all later pairs mismatch the
+    reference. Residues are anchored to the reference by greedy subsequence
+    matching (aligners never change residues, trims only delete them).
+    Unmatched residues (not present in the reference) get no index.
+    """
+    ref_chars = [c for c in ref_seq if c != "-"]
+    out: Dict[int, int] = {}
+    r = 0
+    pi = 0
+    for pc in pred_seq:
+        if pc == "-":
+            continue
+        while r < len(ref_chars) and ref_chars[r].upper() != pc.upper():
+            r += 1
+        if r < len(ref_chars):
+            out[pi] = r
+            r += 1
+        pi += 1
+    return out
+
+
+def _columns(aln: Dict[str, str], ids: List[str],
+             index_maps: Optional[Dict[str, Dict[int, int]]] = None
+             ) -> List[Dict[str, Tuple[int, str]]]:
+    """Per column: {id: (residue_index, char)} for non-gap chars.
+
+    With index_maps (pred vs ref), residue indices are reference-anchored.
+    """
     cols: List[Dict[str, Tuple[int, str]]] = []
     if not ids:
         return cols
@@ -51,8 +81,15 @@ def _columns(aln: Dict[str, str], ids: List[str]) -> List[Dict[str, Tuple[int, s
             ch = seq[pos]
             if ch == "-":
                 continue
-            col[sid] = (res_idx[sid], ch)
+            occ = res_idx[sid]
             res_idx[sid] += 1
+            if index_maps and sid in index_maps:
+                ref_i = index_maps[sid].get(occ)
+                if ref_i is None:
+                    continue          # residue absent from the reference
+                col[sid] = (ref_i, ch)
+            else:
+                col[sid] = (occ, ch)
         cols.append(col)
     return cols
 
@@ -66,7 +103,8 @@ def score(pred_text: str, ref_text: str, mask_lowercase: bool = True) -> Dict[st
                 "n_common_seqs": len(ids)}
 
     ref_cols = _columns(ref, ids)
-    pred_cols = _columns(pred, ids)
+    index_maps = {sid: _map_to_ref(pred[sid], ref[sid]) for sid in ids}
+    pred_cols = _columns(pred, ids, index_maps)
 
     def eligible(ch1: str, ch2: str) -> bool:
         if not mask_lowercase:
@@ -148,6 +186,15 @@ def _selftest() -> int:
     r3b = score(">A\naB\n>B\na-B\n", ref3, mask_lowercase=True)
     # pred co-aligns the lowercase idx-0 residues, not the assessed uppercase pair
     assert r3b["sp"] == 0.0 and r3b["tc"] == 0.0, r3b
+
+    # trim: pred deletes residue 1 from A only -> indices must anchor to ref
+    # ref pairs: (A0,B0),(A1,B1),(A2,B2); pred co-aligns A0-B0 and A2-B1
+    # correct only (A0,B0) -> SP=1/3; ref cols reproduced: {A0,B0} only -> TC=1/3
+    ref4 = ">A\nABC\n>B\nABC\n"
+    pred4 = ">A\nAC\n>B\nABC\n"
+    r4 = score(pred4, ref4, mask_lowercase=True)
+    assert abs(r4["sp"] - 1/3) < 1e-6, r4
+    assert abs(r4["tc"] - 1/3) < 1e-6, r4
 
     # '.' treated as gap in reference
     r4 = score(">A\nAB\n>B\nAB\n", ">A\nA-B\n>B\nAB\n".replace("-", "."), mask_lowercase=False)

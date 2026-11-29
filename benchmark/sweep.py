@@ -100,7 +100,7 @@ def _ai_runner(mode: str, fasta_path: str, aln_in: str | None, timeout: float) -
     """Run esm2 / esm_post under the AI env via this file's internal mode."""
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         out_path = fh.name
-    cmd = [AI_PY, str(pathlib.Path(__file__).resolve()), f"--_{mode}",
+    cmd = [AI_PY, str(pathlib.Path(__file__).resolve()), f"--{mode}",
            "--fasta", fasta_path, "--out", out_path]
     if aln_in is not None:
         aln_file = out_path + ".in.fa"
