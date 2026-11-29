@@ -333,10 +333,22 @@ User FASTA File
        `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
 
 Sprint leftovers:
-- [ ] Oracle ceiling run (`evaluate.py --force --oracle`) — running in background, fills `oracle_sp`/`mean_regret`
-- [ ] ESM sweep stage (`sweep.py --stage esm`) → esm2/esm_post labels → policy esm bands (currently absent)
-- [ ] ref30 test regression (−0.014): gap-driven muscle switch loses to auto on some ref30 cases — investigate without tuning on test (use dev only)
-- [ ] `mafft --retree 1` rows equal `--auto` (run_msa rejects "--retree 1") — either fix runner or drop the action from training vocabulary
+- [x] Oracle ceiling run: policy 0.9026 / mafft--auto 0.8956 / **oracle 0.9141**
+      (regret 0.0115 — policy captures ~38% of headroom over the fixed default)
+- [ ] Background chains running (`/tmp/opencode/chain_{a,b}.sh`, logs alongside):
+      chain A = re-score trim rows → learn_policy → order_study → evaluate+oracle
+      (sp_tc fix changed trim SP, so thresholds may change);
+      chain B = esm sweep 120 cases → learn_policy --esm (adds delta-SP bands)
+      → final evaluate+oracle. Watch: `tail /tmp/opencode/chain_{a,b}.log`
+- [x] esm_post bugs fixed (never ran before: `--__esm` flag typo; then zip
+      transpose, index-pairing under MUSCLE reorder, >seq_N renaming, NW
+      penalty overflow) — rows valid only after chain B re-runs them
+- [x] sp_tc trim scoring fixed (residue indices anchored to reference;
+      trimal deletes residues, old scoring gave SP=0 on 22 cases)
+- [ ] ref30 test regression (−0.014): gap-driven muscle switch loses to auto on
+      some ref30 cases — investigate without tuning on test (use dev only)
+- [ ] `mafft --retree 1` rows equal `--auto` (run_msa rejects "--retree 1") —
+      either fix runner or drop the action from training vocabulary
 
 ### High Priority
 - [ ] Run batch builder on all 30,007 Pfam families
