@@ -37,10 +37,14 @@ from datetime import datetime
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
+SCRIPTS = ROOT / "scripts"
 RESULTS = HERE / "results"
 POLICIES = HERE / "policies"
 KB = ROOT / "knowledge"
 KB_ACTIVE = KB / "bali_policy.json"
+
+sys.path.insert(0, str(SCRIPTS))
+from feature_extract import FEATURE_KEYS, feature_vector as _vec  # noqa: E402
 
 ESM_GAP_BAND = 0.05
 
@@ -220,23 +224,12 @@ def coordinate_search(dev_cases, sweep, feats, has_esm, passes=4):
 
 # --------------------------------------------- 3/4. trees (features -> label)
 
-FEATURE_KEYS = ["nseqs", "len_mean", "len_sd", "len_cv", "len_min", "len_max",
-                "len_ratio", "len_spread", "aa_entropy", "seq_entropy_mean",
-                "seq_entropy_min", "low_complexity", "kmer3_jaccard",
-                "m_gap_fraction", "m_identity", "m_conservation",
-                "m_hill_q1_avg", "m_alignment_length"]
-
-
-def feature_vector(feats_row, sweep_row):
+def feature_vector(feats_row, sweep_row=None):
+    """Cached bench features row -> canonical FEATURE_KEYS vector."""
     f = feats_row.get("features") or {}
-    m = (feats_row.get("mafft") or {})
-    v = []
-    for k in FEATURE_KEYS:
-        if k.startswith("m_"):
-            v.append(m.get(k[2:]))
-        else:
-            v.append(f.get(k))
-    return v
+    m = feats_row.get("mafft") or {}
+    return [(m.get(k[2:]) if k.startswith("m_") else f.get(k))
+            for k in FEATURE_KEYS]
 
 
 def _fit_tree(X, y, names, max_depth=5, min_leaf=10):

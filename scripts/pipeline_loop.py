@@ -135,6 +135,19 @@ def _classify_problem(metrics: dict) -> str:
     return "general"
 
 
+def _safe_fallback_decision(metrics: dict, tool: str) -> dict:
+    """Last-resort decision when policy/LLM unavailable (unchanged behaviour)."""
+    gap = metrics.get("gap_fraction", 0)
+    if gap < 0.15:
+        return {"action": "accept", "tool": tool, "msa_mode": "auto",
+                "extra_args": "", "reason": f"fallback: gap={gap:.3f}<0.15",
+                "confidence": "low"}
+    return {"action": "trim", "tool": tool, "msa_mode": "auto",
+            "extra_args": "-gappyout",
+            "reason": f"fallback: gap={gap:.3f}>0.15, gentle trim",
+            "confidence": "low"}
+
+
 def run_pipeline(
     fasta_text: str = DEFAULT_FASTA,
     max_iterations: int = 10,
@@ -146,14 +159,34 @@ def run_pipeline(
     esm_refine_gaps: bool = False,
     esm_alpha: float = 2.0,
     esm_post: str = "if_bad",
+    policy: str = "auto",
 ) -> dict:
     """esm_post: if_bad (default; gap>0.12 + not learned-avoid) | always | off.
 
     Learning uses if_bad so ESM post-correction only runs when required
     or learned-useful — not on every (good) family.
+
+    policy: auto (default; -> bali if knowledge/bali_policy.json exists,
+                   else heuristic — so a regular/novel-sequence run automatically
+                   uses the BAliBASE-learned behaviour)
+            | heuristic (original rules -> LLM, untouched)
+            | bali   (BALIBASE POLICY block in prompt, LLM decides; learned
+                      policy used as fallback if the LLM fails)
+            | learned (learned policy decides alone, no LLM — fast, deterministic)
+
+    No ground-truth metrics (SP/TC) exist at runtime for novel sequences —
+    every decision uses observable metrics + the learned mapping only.
     """
     if params is None:
         params = {"tool": "mafft", "strategy": "--auto"}
+
+    if policy == "auto":
+        try:
+            from learned_policy import load_policy
+            policy = "bali" if load_policy() else "heuristic"
+        except Exception:
+            policy = "heuristic"
+        print(f"  policy: auto -> {policy}")
 
     experiment_id = str(uuid.uuid4())[:8]
     logger = ExperimentLogger()
@@ -224,6 +257,12 @@ def run_pipeline(
 
     esm_post_hint = get_esm_post_hint()
 
+    if policy not in ("auto", "heuristic", "bali", "learned"):
+        raise ValueError(
+            f"unknown policy '{policy}' (auto|heuristic|bali|learned)")
+    if policy in ("bali", "learned"):
+        from learned_policy import classify_sequence_type, policy_action, policy_block
+
     for iteration in range(1, max_iterations + 1):
         print(f"Iteration {iteration}/{max_iterations}")
 
@@ -264,11 +303,30 @@ def run_pipeline(
 
         final_context = f"{warm_start_context}\n{combined_context}" if warm_start_context else combined_context
 
-        rule_decision = _rule_based_decision(metrics, tool, current_tool_streak, esm_tried=esm_tried)
-        if rule_decision is not None:
-            decision = rule_decision
-            print(f"  [rule] {decision['reason']}")
-        else:
+        # P5 policy modes: bali = policy block into prompt (LLM decides),
+        # learned = policy decides alone, heuristic = rules -> LLM (unchanged)
+        pol_state = {"tool": tool, "iteration": iteration, "esm_tried": esm_tried,
+                     "trim_tried": trim_tried, "first_action_done": iteration > 1}
+        if policy in ("bali", "learned"):
+            try:
+                seq_type = classify_sequence_type(fasta_text, metrics)
+            except Exception:
+                seq_type = None
+            if policy == "bali":
+                try:
+                    blk = policy_block(seq_type, metrics)
+                except Exception:
+                    blk = ""
+                if blk:
+                    final_context = blk + "\n\n" + final_context
+
+        decision = None
+        if policy == "learned":
+            decision = policy_action(fasta_text, metrics, pol_state)
+            if decision.get("reason") == "no policy loaded":
+                decision = _safe_fallback_decision(metrics, tool)
+            print(f"  [policy] {decision['reason']}")
+        elif policy == "bali":
             try:
                 decision = decide_action(metrics, conv_info, {
                     "extra_args": extra_args,
@@ -277,17 +335,26 @@ def run_pipeline(
                     "rag_context": final_context
                 })
             except Exception as e:
-                print(f"  [llm-fallback] LLM failed ({type(e).__name__}), using safe decision")
-                gap = metrics.get("gap_fraction", 0)
-                if gap < 0.15:
-                    decision = {"action": "accept", "tool": tool, "msa_mode": "auto",
-                                "extra_args": "", "reason": f"llm-fallback: gap={gap:.3f}<0.15",
-                                "confidence": "low"}
-                else:
-                    decision = {"action": "trim", "tool": tool, "msa_mode": "auto",
-                                "extra_args": "-gappyout",
-                                "reason": f"llm-fallback: gap={gap:.3f}>0.15, gentle trim",
-                                "confidence": "low"}
+                print(f"  [llm-fallback] LLM failed ({type(e).__name__}), using learned policy")
+                decision = policy_action(fasta_text, metrics, pol_state)
+                if decision.get("reason") == "no policy loaded":
+                    decision = _safe_fallback_decision(metrics, tool)
+        else:
+            rule_decision = _rule_based_decision(metrics, tool, current_tool_streak, esm_tried=esm_tried)
+            if rule_decision is not None:
+                decision = rule_decision
+                print(f"  [rule] {decision['reason']}")
+            else:
+                try:
+                    decision = decide_action(metrics, conv_info, {
+                        "extra_args": extra_args,
+                        "trimmed": was_trimmed,
+                        "current_tool": tool,
+                        "rag_context": final_context
+                    })
+                except Exception as e:
+                    print(f"  [llm-fallback] LLM failed ({type(e).__name__}), using safe decision")
+                    decision = _safe_fallback_decision(metrics, tool)
 
         print(f"  action: {decision['action']}, instability: {conv_info['instability']:.4f}, gap: {metrics['gap_fraction']:.3f}, reason: {decision.get('reason', '')[:60]}")
 

@@ -23,6 +23,12 @@ def main():
         default="if_bad",
         help="Post-align ESM refine: if_bad (default; only if gap still bad) | always | off",
     )
+    parser.add_argument(
+        "--policy",
+        choices=["auto", "heuristic", "bali", "learned"],
+        default="auto",
+        help="Decision policy: auto (default; bali if learned policy exists) | heuristic | bali | learned (no LLM)",
+    )
     args = parser.parse_args()
 
     if args.fasta_file:
@@ -43,6 +49,7 @@ def main():
         esm_refine_gaps=args.esm_refine_gaps,
         esm_alpha=args.esm_alpha,
         esm_post=args.esm_post,
+        policy=args.policy,
     )
 
     print("\n" + "=" * 40)

@@ -28,6 +28,8 @@ def main() -> int:
     ap.add_argument("--esm-refine-gaps", action="store_true")
     ap.add_argument("--esm-alpha", type=float, default=2.0)
     ap.add_argument("--esm-post", choices=["always", "if_bad", "off"], default="if_bad")
+    ap.add_argument("--policy", choices=["auto", "heuristic", "bali", "learned"],
+                    default="auto")
     args = ap.parse_args()
 
     fasta_text = pathlib.Path(args.fasta).read_text()
@@ -41,6 +43,7 @@ def main() -> int:
         esm_refine_gaps=args.esm_refine_gaps,
         esm_alpha=args.esm_alpha,
         esm_post=args.esm_post,
+        policy=args.policy,
     )
     payload = {
         "alignment": result.get("final_alignment", ""),
@@ -51,6 +54,7 @@ def main() -> int:
         "esm_post_applied": result.get("esm_post_applied"),
         "esm_gap_before": result.get("esm_gap_before"),
         "esm_gap_after": result.get("esm_gap_after"),
+        "policy": args.policy,
     }
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

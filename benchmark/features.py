@@ -21,13 +21,10 @@ Usage:
 """
 import argparse
 import json
-import math
 import pathlib
-import statistics
 import sys
 import tempfile
 import time
-from collections import Counter
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -41,96 +38,13 @@ sys.path.insert(0, str(SCRIPTS))
 
 from bench_runner import bench_env, run_subprocess  # noqa: E402
 from labels import balibase_class, base_case  # noqa: E402
-
-AA = set("ACDEFGHIKLMNPQRSTVWY")
+from feature_extract import input_features, read_fasta as _read_text  # noqa: E402
 
 
 # ---------------------------------------------------------------- input features
 
 def read_fasta(path: pathlib.Path) -> list:
-    seqs, cur = [], []
-    for line in path.read_text().splitlines():
-        if line.startswith(">"):
-            if cur:
-                seqs.append("".join(cur))
-            cur = []
-        else:
-            cur.extend(ch for ch in line.strip().upper() if ch != "*")
-    if cur:
-        seqs.append("".join(cur))
-    return seqs
-
-
-def _shannon(counts) -> float:
-    total = sum(counts)
-    if total <= 0:
-        return 0.0
-    h = 0.0
-    for c in counts:
-        if c:
-            p = c / total
-            h -= p * math.log(p)
-    return h
-
-
-def kmer3_jaccard(seqs: list, max_seqs: int = 64) -> float:
-    step = max(1, len(seqs) // max_seqs)
-    sampled = [s.replace("-", "") for s in seqs[::step]][:max_seqs]
-    kmers = [{s[i:i + 3] for i in range(len(s) - 2)} for s in sampled if len(s) >= 3]
-    if len(kmers) < 2:
-        return 0.0
-    total, n = 0.0, 0
-    for i in range(len(kmers)):
-        for j in range(i + 1, len(kmers)):
-            a, b = kmers[i], kmers[j]
-            union = len(a | b)
-            if union:
-                total += len(a & b) / union
-                n += 1
-    return total / n if n else 0.0
-
-
-def low_complexity_frac(seqs: list, window: int = 5, thresh: float = 2.0) -> float:
-    """Mean over sequences of fraction of windows with Shannon H < thresh bits."""
-    vals = []
-    for s in seqs:
-        s = s.replace("-", "")
-        if len(s) < window:
-            continue
-        bad = sum(
-            1 for i in range(len(s) - window + 1)
-            if _shannon(Counter(s[i:i + window]).values()) < thresh
-        )
-        vals.append(bad / (len(s) - window + 1))
-    return sum(vals) / len(vals) if vals else 0.0
-
-
-def input_features(seqs: list) -> dict:
-    ungapped = [s.replace("-", "").replace(".", "") for s in seqs]
-    lens = [len(s) for s in ungapped]
-    if not lens:
-        return {}
-    pooled = Counter("".join(ungapped))
-    seq_h = [_shannon(Counter(s).values()) / math.log(20) for s in ungapped if s]
-    mean_len = statistics.fmean(lens)
-    sd = statistics.pstdev(lens) if len(lens) > 1 else 0.0
-    med = statistics.median(lens)
-    return {
-        "nseqs": len(lens),
-        "len_mean": round(mean_len, 1),
-        "len_median": med,
-        "len_sd": round(sd, 1),
-        "len_cv": round(sd / mean_len, 4) if mean_len else 0.0,
-        "len_min": min(lens),
-        "len_max": max(lens),
-        "len_ratio": round(max(lens) / min(lens), 3) if min(lens) else 0.0,
-        "len_spread": round((max(lens) - med) / med, 4) if med else 0.0,
-        "aa_entropy": round(_shannon(pooled.values()) / math.log(20), 4) if pooled else 0.0,
-        "seq_entropy_mean": round(statistics.fmean(seq_h), 4) if seq_h else 0.0,
-        "seq_entropy_min": round(min(seq_h), 4) if seq_h else 0.0,
-        "low_complexity": round(low_complexity_frac(ungapped), 4),
-        "kmer3_jaccard": round(kmer3_jaccard(ungapped), 4),
-    }
+    return _read_text(path.read_text())
 
 
 # ------------------------------------------------------------------ mafft probe

@@ -104,6 +104,17 @@ def store_experiment(
     final_gap = final_metrics.get("gap_fraction", 0)
     problem_type = _get_problem_type(initial_gap, 0)
 
+    # P4: balibase-style sequence type from the learned policy tree (None -> unclassified)
+    sequence_type = "unclassified"
+    try:
+        from learned_policy import classify_sequence_type
+        probe = metrics_history[0] if metrics_history else final_metrics
+        st = classify_sequence_type(fasta_text, probe or {})
+        if st:
+            sequence_type = st
+    except Exception:
+        pass
+
     if _is_duplicate(fasta_text, problem_type):
         print(f"  -> Skipped: similar experiment already in knowledge base")
         return
@@ -155,6 +166,7 @@ def store_experiment(
         "tfidf_embedding": tfidf_embedding,
         "fingerprint": fingerprint,
         "problem_type": problem_type,
+        "sequence_type": sequence_type,
         "initial_gap_fraction": round(initial_gap, 4),
         "final_gap_fraction": round(final_gap, 4),
         "extended_metrics": sanitized_metrics,
@@ -178,8 +190,9 @@ def store_experiment(
 
     update_strategy_stats(record)
 
-    from rag_retrieve import update_esm_gap_stats, update_esm_post_stats
+    from rag_retrieve import update_esm_gap_stats, update_esm_post_stats, update_type_stats
     update_esm_gap_stats(record)
     update_esm_post_stats(record)
+    update_type_stats(record)
 
     print(f"  -> Stored to knowledge base: {JSONL_GZ_FILE} + {INDEX_SUFFIX}")

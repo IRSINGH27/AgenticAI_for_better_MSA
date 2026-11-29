@@ -17,6 +17,7 @@ STRATEGY_STATS_TOON = "strategy_stats.toon"
 STRATEGY_STATS_GZ = "strategy_stats.toon.gz"
 ESM_GAP_STATS_GZ = "esm_gap_stats.toon.gz"
 ESM_POST_STATS_GZ = "esm_post_stats.toon.gz"
+TYPE_STATS_GZ = "type_stats.toon.gz"
 
 
 def _gzip_read_text(path) -> str:
@@ -331,6 +332,50 @@ def update_esm_post_stats(experiment: Dict) -> None:
     _gzip_write_text(KNOWLEDGE_DIR / ESM_POST_STATS_GZ, to_toon({"bands": stats}))
 
 
+def load_type_stats() -> Dict:
+    """type_stats.toon.gz -> {sequence_type: {n, success, sum_delta_gap, tools}}.
+
+    The "which strategy worked for which TYPE of sequence" database (P4) —
+    self-supervised side channel used for type-aware warm start.
+    """
+    from toon_format import from_toon
+    path = KNOWLEDGE_DIR / TYPE_STATS_GZ
+    if not path.exists():
+        return {}
+    try:
+        data = from_toon(_gzip_read_text(path))
+        if isinstance(data, dict) and "types" in data:
+            return data["types"] or {}
+    except Exception:
+        pass
+    return {}
+
+
+def update_type_stats(experiment: Dict) -> None:
+    """Aggregate one run into type_stats: per sequence_type and per (type, tool)."""
+    from toon_format import to_toon
+
+    seq_type = experiment.get("sequence_type") or "unclassified"
+    actions = experiment.get("actions_tried") or []
+    final_tool = (actions[-1].get("tool") if actions else None) or "unknown"
+    init = float(experiment.get("initial_gap_fraction") or 0)
+    final = float(experiment.get("final_gap_fraction") or 0)
+    success = 1 if experiment.get("final_outcome") == "success" else 0
+
+    stats = load_type_stats()
+    t = stats.setdefault(seq_type, {"n": 0, "success": 0, "sum_delta_gap": 0.0,
+                                    "tools": {}})
+    t["n"] = int(t.get("n", 0)) + 1
+    t["success"] = int(t.get("success", 0)) + success
+    t["sum_delta_gap"] = round(float(t.get("sum_delta_gap", 0)) + (init - final), 4)
+    tool = t.setdefault("tools", {}).setdefault(final_tool, {"n": 0, "success": 0})
+    tool["n"] = int(tool.get("n", 0)) + 1
+    tool["success"] = int(tool.get("success", 0)) + success
+
+    KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)
+    _gzip_write_text(KNOWLEDGE_DIR / TYPE_STATS_GZ, to_toon({"types": stats}))
+
+
 def get_esm_post_advice(gap: float) -> str:
     """use | avoid | explore for post-align ESM refine at this gap.
 
@@ -552,16 +597,30 @@ def derive_warm_plan(actions_tried: Optional[List[Dict]]) -> Dict:
     return plan
 
 
-def find_warm_start(fasta_text: str, exclude_id: Optional[str] = None, threshold: float = WARM_START_THRESHOLD) -> Optional[Dict]:
+def find_warm_start(fasta_text: str, exclude_id: Optional[str] = None,
+                    threshold: float = WARM_START_THRESHOLD,
+                    sequence_type: Optional[str] = None) -> Optional[Dict]:
+    """Closest prior run to reuse (start params + avoid list).
+
+    sequence_type: when known, same-type runs are preferred over a strictly
+    more similar run of a different type (type beats raw similarity).
+    """
     experiments = load_knowledge()
     if not experiments:
         return None
 
-    sparse_results = _sparse_search(experiments, fasta_text, exclude_id, top_k=1)
+    sparse_results = _sparse_search(experiments, fasta_text, exclude_id,
+                                    top_k=5 if sequence_type else 1)
     if not sparse_results:
         return None
 
     best = sparse_results[0]
+    if sequence_type:
+        for cand in sparse_results:
+            if cand.get("sequence_type") == sequence_type \
+                    and cand.get("_similarity", 0) >= threshold * 0.9:
+                best = cand
+                break
     sim = best.get("_similarity", 0)
     if sim < threshold:
         return None
