@@ -316,12 +316,27 @@ User FASTA File
 - [x] P0.0 branch/tag + `.gitignore` (backups/, knowledge_learn/, logs_learn/)
 - [x] P0.1 KB backup `backups/knowledge_20261128_0959/` (gzip verified)
 - [x] P0.2 `benchmark/report.py` rewrite (timestamp, glossary, best result, mean/median, diversity + class splits, lengths, gap%)
-- [ ] P1 `benchmark/labels.py`, `features.py`, `split.py` → results/{labels,features,split}.jsonl
-- [ ] P2 `benchmark/sweep.py` cheap stage (386 cases, no LLM), then ESM stratified ~120
-- [ ] P3 `benchmark/learn_policy.py` + `evaluate.py` → `knowledge/bali_policy.json` + `benchmark/policies/` snapshot
-- [ ] P4 Store B: `sequence_type` per experiment, `type_stats.toon.gz`, type-aware warm start
-- [ ] P5 `run_pipeline(policy=heuristic|bali|learned)`, prompt blocks (BALIBASE POLICY vs WARM START), `pipeline_case.py --policy`
-- [ ] P6 evaluate on test split (policy vs heuristics vs mafft/muscle vs qscore oracle), per-class report
+- [x] P1 `benchmark/labels.py`, `features.py`, `split.py` → results/{labels,features,split}.jsonl (group split: BB/BBS never cross)
+- [x] P2 `benchmark/sweep.py` cheap stage — DONE, 310/310 train+dev cases, 3720 rows, 0 err (8479s); ESM stage NOT run yet
+- [x] P3 `benchmark/learn_policy.py` → `knowledge/bali_policy.json` + `benchmark/policies/bali3_20261129.json`
+      (class table: ref11/12/30/50→muscle:align, ref20→mafft:--auto, ref40→--globalpair;
+       thresholds dev SP 0.8785 vs mafft:--auto 0.8458; type tree acc 78.1%, action tree acc 70.4%)
+- [x] P4 Store B: `sequence_type` per experiment, `type_stats.toon.gz`, type-aware warm start
+- [x] P5 `run_pipeline(policy=auto|heuristic|bali|learned)` (auto default → bali iff policy exists),
+      BALIBASE POLICY prompt block, `pipeline_case.py --policy`
+- [x] P6 `benchmark/evaluate.py` on held-out test (76 cases, never swept):
+      **SP 0.9026 vs 0.8956 mafft --auto (+0.007, W/T/L 40/8/28), TC 0.6365 vs 0.618 (+0.019),
+      2.1 steps/case**; per class ref11 +0.044, ref50 +0.011, ref12 +0.001, ref20 +0.002,
+      ref40 −0.004, ref30 −0.014 → `results/evaluate.json(l)`
+- [x] P6b `benchmark/order_study.py` — where learned predictions may override thresholds
+      (dev: thresholds 0.8785 > agree 0.8768 > class 0.8707 > learned/tree 0.8642 →
+       `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
+
+Sprint leftovers:
+- [ ] Oracle ceiling run (`evaluate.py --force --oracle`) — running in background, fills `oracle_sp`/`mean_regret`
+- [ ] ESM sweep stage (`sweep.py --stage esm`) → esm2/esm_post labels → policy esm bands (currently absent)
+- [ ] ref30 test regression (−0.014): gap-driven muscle switch loses to auto on some ref30 cases — investigate without tuning on test (use dev only)
+- [ ] `mafft --retree 1` rows equal `--auto` (run_msa rejects "--retree 1") — either fix runner or drop the action from training vocabulary
 
 ### High Priority
 - [ ] Run batch builder on all 30,007 Pfam families

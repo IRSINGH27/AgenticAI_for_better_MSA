@@ -468,7 +468,8 @@ def run_pipeline(
             elif new_tool == "esm2":
                 current_params["strategy"] = decision.get("msa_mode", "local")
             else:
-                current_params["strategy"] = f"--{decision.get('msa_mode', 'auto')}"
+                strat = decision.get("strategy") or f"--{decision.get('msa_mode', 'auto')}"
+                current_params["strategy"] = strat
             print(f"  -> Switched to {new_tool} with {current_params['strategy']}")
 
         if decision["action"] == "refine":

@@ -124,6 +124,10 @@ flowchart TD
 
 Per-iteration path: metrics → classify → **rules** → **LLM** → **fallback** → **overrides** → action.
 
+> With `--policy bali|learned` the rules+LLM path is replaced/augmented by the
+> learned BAliBASE policy (`scripts/learned_policy.py`) — see **B′** below.
+> `--policy auto` (default) picks `bali` when `knowledge/bali_policy.json` exists.
+
 ```mermaid
 flowchart TD
   IN[metrics + convergence + context] --> CLS{problem classify<br/>_classify_problem}
@@ -233,6 +237,59 @@ response JSON
 |-----------|--------|
 | LLM exception / timeout / 3 invalid | `gap < 0.15` → **accept** (low conf) |
 | else | **trim `-gappyout`** (low conf) |
+
+### B′ — Learned policy path (`--policy bali|learned`, `scripts/learned_policy.py`)
+
+Runtime has **no reference → no SP/TC** for novel sequences; decisions use only
+observable metrics (gap/identity/conservation + input features) mapped through
+`knowledge/bali_policy.json` (learned from BAliBASE train/dev ground truth).
+
+```mermaid
+flowchart TD
+  IN[probe: gap, identity, conservation<br/>+ input features nseqs/entropy/...] --> TH
+
+  subgraph TH[Dev-tuned thresholds - order_study.py winner]
+    TH1{identity < id_cut 0.35?}
+    TH1 -->|Yes| W1[want low_id_tool muscle:align]
+    TH1 -->|No| TH2{gap > gap_cut 0.15?}
+    TH2 -->|Yes| W2[want high_gap_tool muscle:align]
+    TH2 -->|No| W3[want default_tool mafft:--auto]
+  end
+
+  W1 & W2 & W3 --> OV{override mode<br/>default = thresholds<br/>learned/tree/class/agree optional}
+  OV -->|learned| PICK[action tree 70% / class table<br/>overrides want]
+  OV -->|thresholds| WANT[want = thresholds only]
+  PICK --> WANT
+
+  WANT --> ESM{esm band covers gap<br/>AND not esm_tried?}
+  ESM -->|Yes| ESMR[change_tool esm2 local<br/>band = delta-SP measured]
+  ESM -->|No| SW{want tool != current?}
+
+  SW -->|Yes| CHG[change_tool + strategy<br/>e.g. muscle:align / mafft:--globalpair]
+  SW -->|No| ACC{gap <= 0.7 x gap_cut<br/>0.105?}
+
+  ACC -->|Yes| OK[accept]
+  ACC -->|No| TR{trim_gap set<br/>AND gap > trim_gap<br/>OR tree prefers trim?}
+  TR -->|Yes| TRIM[trim -gappyout / -automated1<br/>gentle only]
+  TR -->|No| REF[refine - cycle mafft strategy]
+
+  CHG --> NEXT[execute → diagram C → next iteration]
+  TRIM --> NEXT
+  REF --> NEXT
+  OK --> DONE2([dispatch → diagram C])
+```
+
+| Piece | Source | Learned from |
+|-------|--------|--------------|
+| thresholds (`id_cut`, `gap_cut`, accept, trim trigger) | `learn_policy.py` coordinate search | dev SP, one-shot simulate |
+| class action table ref11..ref50 | `learn_policy.py` | train mean SP per class |
+| sequence type tree (acc 78%) / action tree (acc 70%) | `learn_policy.py` → JSON | features → class / best action |
+| ESM delta-SP gap bands | `learn_policy.py --esm` | esm-stage sweep rows (not run yet) |
+| ordering: thresholds vs overrides | `order_study.py` | dev multi-step sim (thresholds won) |
+
+`policy=learned` = this diagram alone (no LLM). `policy=bali` = LLM decides with
+a `BALIBASE POLICY` prompt block (thresholds + class table + expected SP) and
+falls back to this diagram when the LLM fails.
 
 ---
 

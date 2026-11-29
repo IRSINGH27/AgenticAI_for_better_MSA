@@ -83,6 +83,12 @@ python run_pipeline.py input.fasta -n 10 --esm-analysis
 # ESM analysis + gap refinement (alpha scales gap penalties by ESM conservation)
 python run_pipeline.py input.fasta -n 10 --esm-analysis --esm-refine-gaps --esm-alpha 2.0
 
+# Decision policy (default: auto = bali when knowledge/bali_policy.json exists)
+python run_pipeline.py input.fasta --policy auto       # -> bali if policy exists, else heuristic
+python run_pipeline.py input.fasta --policy bali       # BALIBASE POLICY block in prompt, LLM decides
+python run_pipeline.py input.fasta --policy learned    # learned policy alone, no LLM (fast)
+python run_pipeline.py input.fasta --policy heuristic   # original rules -> LLM
+
 # Build knowledge base
 ./build.sh                    # wipe knowledge/+logs/ then full batch (PID → logs/batch_knowledge.pid)
 ./build.sh --resume           # keep KB, resume
@@ -220,7 +226,33 @@ conda run -n bench python benchmark/opt_tune.py --sampler tpe --trials 30 --resu
 - **Datasets**: BAliBASE v3, PREFAB4, OXBench, SABRE (Edgar bench bundle) + `qscore/` reference scores from 13 published aligners (oracle baseline)
 - **Metrics**: SP (sum-of-pairs) and TC (total column) vs reference; lowercase columns are non-assessment (qscore-compatible)
 - **Report**: mean+median runtime, conserved (≥30% id) vs diverse (<30%) split, per-BAliBASE-class table (ref11..ref50), metric-vs-SP correlations, full column glossary
-- **Direction**: sweep tools/params on a BAliBASE train split (SP/TC supervised) → learn `bali_policy.json` (which tool/strategy/threshold per alignment type) → inject as `BALIBASE POLICY` context into the LLM decision prompt, while the knowledge base keeps doing type-aware warm start on novel sequences
+
+### Learned decision policy (BALIBASE supervised)
+
+Runtime decisions for novel sequences cannot use SP/TC (no reference exists) —
+the sweep's ground truth is spent once, at training time, on a policy of
+observable rules:
+
+```bash
+python benchmark/split.py --dataset bali3          # group split (BB/BBS kept together)
+python benchmark/features.py                       # input features + mafft probe
+python benchmark/sweep.py --stage cheap            # SP/TC for every action, train+dev only
+python benchmark/learn_policy.py --dataset bali3   # -> knowledge/bali_policy.json
+python benchmark/order_study.py                    # where learned predictions may override
+python benchmark/evaluate.py --workers 4           # held-out test split, actually runs tools
+python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
+```
+
+- **Policy contents**: class action table (ref11..ref50 → best tool/strategy),
+  dev-tuned thresholds (accept/switch/trim), JSON decision trees (sequence type
+  acc 78%, best action acc 70%), ESM delta-SP gap bands
+- **Runtime** (`--policy`): `auto` (default) → `bali` when the policy file exists;
+  `bali` puts it in the LLM prompt (policy as LLM-fallback); `learned` runs the
+  policy alone — decisions use only gap/identity/features, never ground truth
+- **Held-out test** (76 cases, never swept): SP 0.9026 vs 0.8956 for fixed
+  `mafft --auto` (+0.007, W/T/L 40/8/28), TC 0.6365 vs 0.618 (+0.019),
+  2.1 steps/case; per-class deltas ref11 +0.044, ref50 +0.011, ref30 −0.014
+
 
 ## Knowledge Base Builder
 

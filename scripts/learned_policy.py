@@ -182,7 +182,8 @@ def policy_block(sequence_type: Optional[str] = None,
 # ------------------------------------------------------- policy="learned" mode
 
 def policy_action(fasta_text: str, probe_metrics: Dict,
-                  state: Optional[Dict] = None) -> Dict:
+                  state: Optional[Dict] = None,
+                  override: str = "thresholds") -> Dict:
     """Deterministic decision WITHOUT the LLM and WITHOUT any ground truth.
 
     Novel sequences have no reference, so no SP/TC exists at runtime — every
@@ -192,6 +193,14 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
 
     state: {"tool": current_tool, "iteration": n, "esm_tried": bool,
             "trim_tried": [..]}
+    override: where learned predictions sit w.r.t. the dev-tuned thresholds
+        "thresholds"  thresholds only — DEFAULT, chosen by benchmark/order_study
+                      on dev (0.8785 vs learned 0.8642 / class 0.8707 /
+                      agree 0.8768); the coordinate search tuned these
+        "learned"     tree/class table overrides thresholds
+        "tree"        action tree only
+        "class"       class action table only
+        "agree"       tree and class table must agree to override
     """
     state = state or {}
     policy = load_policy()
@@ -218,13 +227,28 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
     if gap > float(th.get("gap_cut", 0.15)):
         want = th.get("high_gap_tool", want)
 
-    # 2. learned prediction (tree, then class table) is more specific -> overrides
-    if pred and pred.get("action") in ("mafft", "muscle", "esm2"):
-        want = f"{pred['action']}:{pred['strategy']}"
-    elif not pred and seq_type:
-        best = class_action(seq_type)
-        if best and best.get("action") in ("mafft", "muscle", "esm2"):
-            want = f"{best['action']}:{best['strategy']}"
+    # 2. learned prediction (tree / class table) — placement is override-mode
+    tree_pick = (pred if pred and pred.get("action") in ("mafft", "muscle", "esm2")
+                 else None)
+    cls = class_action(seq_type) if seq_type else None
+    if cls and cls.get("action") not in ("mafft", "muscle", "esm2"):
+        cls = None
+    pick = None
+    if override == "tree":
+        pick = tree_pick
+    elif override == "class":
+        pick = cls
+    elif override == "learned":
+        pick = tree_pick or cls
+    elif override == "agree" and tree_pick and cls:
+        if (f"{tree_pick['action']}:{tree_pick['strategy']}"
+                == f"{cls['action']}:{cls['strategy']}"):
+            pick = tree_pick
+    # override == "thresholds": pick stays None
+    if pick:
+        want = f"{pick['action']}:{pick['strategy']}"
+    if override not in ("learned", "tree"):
+        preferred_trim = None
 
     # 3. ESM probe only inside the band where it measured SP gain
     if tool != "esm2" and state.get("esm_tried") is False:
@@ -240,14 +264,14 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
     if w_tool in ("mafft", "muscle", "esm2") and w_tool != tool:
         mode = {"mafft": "auto", "muscle": "align", "esm2": "local"}.get(w_tool, "auto")
         return {"action": "change_tool", "tool": w_tool, "msa_mode": mode,
-                "extra_args": "",
+                "strategy": w_strategy or mode,
                 "reason": f"policy: want {want} (id={identity:.3f} gap={gap:.3f} "
                           f"type={seq_type})",
                 "confidence": "high"}
 
-    # 5. accept below the learned gap threshold
+    # 5. accept below the learned gap threshold (gap=0 is a perfect alignment)
     accept_gap = float(th.get("gap_cut", 0.15)) * 0.7
-    if 0 < gap < accept_gap:
+    if gap <= accept_gap:
         return {"action": "accept", "tool": tool, "msa_mode": "auto",
                 "extra_args": "",
                 "reason": f"policy: gap={gap:.3f} < accept {accept_gap:.3f}",
