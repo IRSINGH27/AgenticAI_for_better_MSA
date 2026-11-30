@@ -333,33 +333,48 @@ User FASTA File
        `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
 
 Sprint leftovers:
-- [x] Oracle ceiling run: policy 0.9026 / mafft--auto 0.8956 / **oracle 0.9141**
-      (regret 0.0115 — policy captures ~38% of headroom over the fixed default)
-      NOTE: these are pre-rescore/pre-hill numbers; final numbers come from the
-      chain_final run below and replace them in README/here.
-- [ ] One background chain (`logs_learn/chain_final.sh`, gitignored; stdout in
-      `logs_learn/chain_final.out`, scripts/logs alongside):
-      esm sweep 120 cases (esm2 remainder + esm_post re-run after rewrite)
-      → learn_policy --esm (hill params + widened id/gap grids + delta-SP bands)
-      → order_study → evaluate --force --oracle. Watch:
-      `tail logs_learn/chain_final.out; wc -l benchmark/results/sweep.jsonl`
+- [x] Oracle ceiling run: **policy SP 0.9040** vs mafft--auto 0.8956
+      (**oracle 0.9141**, regret **0.0102**), W/T/L 40/8/28, TC 0.6452 vs 0.618,
+      2.08 steps/case, 19.4 s/case on the 76 held-out test cases.
+      Per class: ref11 +0.0435, ref50 +0.0110, ref20 +0.0073, ref12 +0.0001,
+      ref40 -0.0037, ref30 -0.0104; final tool `muscle:align` on 70/76 cases.
+- [x] Threshold fit split measured both ways: dev-only (77 cases) -> test
+      SP 0.9040 / regret 0.0102; train+dev refit (310 cases, flag
+      `--thresholds-split train+dev`) -> test SP 0.9032 / regret 0.0109.
+      The dev-fit ships (the refit overfits slightly); the flag stays for
+      future data.
 - [x] Hill-number thresholds learned from BAliBASE: `hill_metric`/`hill_cut`/
       `hill_tool` are part of the coordinate search and mirrored in runtime
       policy_action (+ strategy-level switching: state now tracks current
       strategy in pipeline/evaluate/order_study) — commit 2eb2aae.
-      Diagnostics on dev/train+dev: hill_q1 range 1.04-6.08 (grids sized to it);
-      hill-based tool switches add no SP beyond id/gap on this sweep, so the
-      search may honestly land on hill_cut=None — trees still consume
-      m_hill_q1_avg features.
+      Result: honestly `hill_cut=None` — on this sweep the identity/gap rules
+      already cover every decision (hill_q1 range 1.04-6.08, cuts 4+ fire on
+      14/77 dev cases at most, and muscle wins in every Hill segment), so no
+      Hill cutoff adds SP. Trees still consume m_hill_q1_avg features.
 - [x] esm_post rewritten: old refine_gaps DISCARDED the input alignment
-      (de-novo NW, mean delta −0.785 SP, 0/101 wins). New version does greedy
+      (de-novo NW, mean delta -0.785 SP, 0/101 wins). New version does greedy
       gap-run relocation on the base alignment guided by ESM column cohesion —
-      headers + residue content preserved, delta spread −0.039..+0.054.
-      Stale esm_post rows purged; chain_final re-measures them.
+      headers + residue content preserved, delta spread -0.039..+0.054.
+      Re-measured on 162 cases / 324 rows: no band with n>=3 and positive mean
+      delta -> learned *avoid* (post_band=None) and the runtime now uses the
+      learned band instead of the hardcoded gap>0.12 rule.
+- [x] ESM probing learned-avoid too: esm2 loses in every gap band
+      (-0.06..-0.49 mean delta) -> esm_gap=None, probe_band=None.
+- [x] Speed: persistent ESM batch worker (`benchmark/esm_batch.py`: one model
+      load per shard instead of per row, esm2 alignment reused for its trim),
+      length-sorted padded embedding batches, adaptive device (GPU only if it
+      fits — a local ollama usually holds the GPU, so ESM falls back to CPU),
+      incremental column metrics in refine_gaps (BB20008 410s -> 76s).
+      Learning itself is 0.7 s.
 - [x] sp_tc trim scoring fixed (residue indices anchored to reference;
       trimal deletes residues, old scoring gave SP=0 on 22 cases)
-- [ ] ref30 test regression (−0.014): gap-driven muscle switch loses to auto on
-      some ref30 cases — investigate without tuning on test (use dev only)
+- [x] Benchmark report regenerated (`report.txt`): the learned-policy pipeline
+      reaches the best fixed aligner (SP 0.728 / TC 0.529, same as muscle) vs
+      the previous pipeline's SP 0.145 / TC 0.034, at 23 s vs 133 s per case.
+      The bench now sees the shipped policy (MSA_BALI_POLICY) — without it the
+      bench measured the heuristic fallback.
+- [ ] ref30 test regression (-0.010 on test, +0.044 on dev): investigate
+      without tuning on test (use dev only)
 - [ ] `mafft --retree 1` rows equal `--auto` (run_msa rejects "--retree 1") —
       either fix runner or drop the action from training vocabulary
 

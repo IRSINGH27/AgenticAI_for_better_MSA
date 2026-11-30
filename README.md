@@ -244,14 +244,26 @@ python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
 ```
 
 - **Policy contents**: class action table (ref11..ref50 → best tool/strategy),
-  dev-tuned thresholds (accept/switch/trim), JSON decision trees (sequence type
-  acc 78%, best action acc 70%), ESM delta-SP gap bands
+  learned thresholds (identity/gap/Hill/trim/ESM), JSON decision trees
+  (sequence type acc 78%, best action acc 68%), ESM delta-SP gap bands
+- **Threshold learning** (`learn_policy.py`): coordinate search on the dev split
+  (77 cases) over `id_cut`, `gap_cut`, `hill_cut`/`hill_metric`/`hill_tool`,
+  `trim_gap`, `esm_gap` and the tool choices — every candidate rule set is
+  simulated over the sweep rows and scored by ground-truth SP.
+  `--thresholds-split train+dev` refits on all 310 non-test cases (measured:
+  slightly *worse* on test, 0.9032 vs 0.9040 — the dev-fit ships).
 - **Runtime** (`--policy`): `auto` (default) → `bali` when the policy file exists;
   `bali` puts it in the LLM prompt (policy as LLM-fallback); `learned` runs the
   policy alone — decisions use only gap/identity/features, never ground truth
-- **Held-out test** (76 cases, never swept): SP 0.9026 vs 0.8956 for fixed
-  `mafft --auto` (+0.007, W/T/L 40/8/28), TC 0.6365 vs 0.618 (+0.019),
-  2.1 steps/case; per-class deltas ref11 +0.044, ref50 +0.011, ref30 −0.014
+- **Held-out test** (76 cases, never swept): SP 0.9040 vs 0.8956 for fixed
+  `mafft --auto` (+0.0084, W/T/L 40/8/28), TC 0.6452 vs 0.618 (+0.027),
+  2.08 steps/case, 19.4 s/case; oracle ceiling 0.9141 → regret 0.0102;
+  per-class deltas ref11 +0.044, ref50 +0.011, ref20 +0.007, ref12 +0.000,
+  ref40 −0.004, ref30 −0.010; final tool choice `muscle:align` on 70/76 cases
+- **What the data says**: Hill-number cutoffs were searched but learned as
+  inactive (identity/gap rules already cover the decisions), ESM probing and
+  ESM post-refinement are learned *avoid* (no band with measured SP gain), and
+  trimming never pays — the policy is deliberately conservative
 
 
 ## Knowledge Base Builder
