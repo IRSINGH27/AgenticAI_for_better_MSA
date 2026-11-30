@@ -335,14 +335,27 @@ User FASTA File
 Sprint leftovers:
 - [x] Oracle ceiling run: policy 0.9026 / mafft--auto 0.8956 / **oracle 0.9141**
       (regret 0.0115 — policy captures ~38% of headroom over the fixed default)
-- [ ] Background chains running (`/tmp/opencode/chain_{a,b}.sh`, logs alongside):
-      chain A = re-score trim rows → learn_policy → order_study → evaluate+oracle
-      (sp_tc fix changed trim SP, so thresholds may change);
-      chain B = esm sweep 120 cases → learn_policy --esm (adds delta-SP bands)
-      → final evaluate+oracle. Watch: `tail /tmp/opencode/chain_{a,b}.log`
-- [x] esm_post bugs fixed (never ran before: `--__esm` flag typo; then zip
-      transpose, index-pairing under MUSCLE reorder, >seq_N renaming, NW
-      penalty overflow) — rows valid only after chain B re-runs them
+      NOTE: these are pre-rescore/pre-hill numbers; final numbers come from the
+      chain_final run below and replace them in README/here.
+- [ ] One background chain (`logs_learn/chain_final.sh`, gitignored; stdout in
+      `logs_learn/chain_final.out`, scripts/logs alongside):
+      esm sweep 120 cases (esm2 remainder + esm_post re-run after rewrite)
+      → learn_policy --esm (hill params + widened id/gap grids + delta-SP bands)
+      → order_study → evaluate --force --oracle. Watch:
+      `tail logs_learn/chain_final.out; wc -l benchmark/results/sweep.jsonl`
+- [x] Hill-number thresholds learned from BAliBASE: `hill_metric`/`hill_cut`/
+      `hill_tool` are part of the coordinate search and mirrored in runtime
+      policy_action (+ strategy-level switching: state now tracks current
+      strategy in pipeline/evaluate/order_study) — commit 2eb2aae.
+      Diagnostics on dev/train+dev: hill_q1 range 1.04-6.08 (grids sized to it);
+      hill-based tool switches add no SP beyond id/gap on this sweep, so the
+      search may honestly land on hill_cut=None — trees still consume
+      m_hill_q1_avg features.
+- [x] esm_post rewritten: old refine_gaps DISCARDED the input alignment
+      (de-novo NW, mean delta −0.785 SP, 0/101 wins). New version does greedy
+      gap-run relocation on the base alignment guided by ESM column cohesion —
+      headers + residue content preserved, delta spread −0.039..+0.054.
+      Stale esm_post rows purged; chain_final re-measures them.
 - [x] sp_tc trim scoring fixed (residue indices anchored to reference;
       trimal deletes residues, old scoring gave SP=0 on 22 cases)
 - [ ] ref30 test regression (−0.014): gap-driven muscle switch loses to auto on
