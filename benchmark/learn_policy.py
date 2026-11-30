@@ -352,12 +352,19 @@ def main() -> int:
     ap.add_argument("--dataset", default="bali3")
     ap.add_argument("--esm", action="store_true",
                     help="include esm2/esm_post rows (run sweep --stage esm first)")
+    ap.add_argument("--thresholds-split", dest="thresholds_split",
+                    choices=["dev", "train+dev"], default="dev",
+                    help="cases the coordinate search fits thresholds on. "
+                         "dev = strict protocol (held-out dev); "
+                         "train+dev = declared final refit on all non-test "
+                         "cases (test is never included)")
     args = ap.parse_args()
 
     split, labels, feats, sweep, cases = load_all(args.dataset, args.esm)
     train, dev = cases["train"], cases["dev"]
+    fit_cases = train + dev if args.thresholds_split == "train+dev" else dev
     print(f"dataset={args.dataset} train={len(train)} dev={len(dev)} "
-          f"(cases with sweep rows)")
+          f"(cases with sweep rows) thresholds_split={args.thresholds_split}")
 
     print("\n[1] class action table (train)")
     table = class_action_table(sweep, labels, train)
@@ -367,14 +374,19 @@ def main() -> int:
               f"{' @' + ba['base'] if ba['base'] else ''}  "
               f"SP={d['best_sp_mean']:.3f} (+{d['margin_over_2nd']:.3f})")
 
-    print("\n[2] threshold coordinate search (dev)")
+    print(f"\n[2] threshold coordinate search ({args.thresholds_split})")
     has_esm = any(r.get("action") == "esm2"
-                  for c in dev for r in sweep[c].values())
-    params, (dev_sp, dev_rt, dev_n) = coordinate_search(dev, sweep, feats, has_esm)
+                  for c in fit_cases for r in sweep[c].values())
+    has_esm_dev = any(r.get("action") == "esm2"
+                      for c in dev for r in sweep[c].values())
+    params, (fit_sp, fit_rt, fit_n) = coordinate_search(
+        fit_cases, sweep, feats, has_esm)
     fixed = baseline_rows(dev, sweep)
     print("  dev baselines (mean SP, all actions):")
     for k, sp, n in fixed[:6]:
         print(f"    {k:28s} SP={sp:.4f} (n={n})")
+    # dev metrics for the final params (held-out unless fit split includes dev)
+    dev_sp, dev_rt, dev_n = evaluate(params, dev, sweep, feats, has_esm_dev)
 
     print("\n[3] trees")
     class_tree, class_txt, action_tree, action_txt = fit_trees(train, labels, feats, sweep)
@@ -395,8 +407,11 @@ def main() -> int:
     esm_probe = probe_band_from(band_stats, "esm2")
     post_probe = probe_band_from(band_stats, "esm_post")
 
-    # expected policy quality on dev (what we promise)
-    print(f"\n  policy dev SP={dev_sp:.4f} (n={dev_n}) vs best fixed action "
+    # what we promise: fit-split metrics + dev reference
+    in_sample = args.thresholds_split != "dev"
+    print(f"\n  policy fit SP={fit_sp:.4f} (n={fit_n}, split={args.thresholds_split})")
+    print(f"  policy dev SP={dev_sp:.4f} (n={dev_n}, "
+          f"{'in-sample' if in_sample else 'held-out'}) vs best fixed action "
           f"{fixed[0][1]:.4f} ({fixed[0][0]})")
 
     policy = {
@@ -406,12 +421,18 @@ def main() -> int:
         "source": "bali3 sweep (SP/TC supervised)",
         "split": {"seed": split["seed"],
                   "n_train": len(train), "n_dev": len(dev),
-                  "n_test": len(cases["test"])},
-        "expected": {"dev_sp_mean": round(dev_sp, 4),
+                  "n_test": len(cases["test"]),
+                  "thresholds_fit": args.thresholds_split},
+        "expected": {"thresholds_fit": args.thresholds_split,
+                     "fit_sp_mean": round(fit_sp, 4),
+                     "fit_runtime_mean_s": round(fit_rt, 1),
+                     "n_fit": fit_n,
+                     "dev_sp_mean": round(dev_sp, 4),
                      "dev_runtime_mean_s": round(dev_rt, 1),
+                     "n_dev": dev_n,
+                     "dev_in_sample": in_sample,
                      "best_fixed_dev_sp": round(fixed[0][1], 4),
-                     "best_fixed_action": fixed[0][0],
-                     "n_dev": dev_n},
+                     "best_fixed_action": fixed[0][0]},
         "thresholds": params,
         "class_action_table": table,
         "sequence_type_tree": class_tree,
