@@ -98,24 +98,42 @@ def build_dataset(dataset: str) -> list:
         if p.is_file():
             methods[p.name] = parse_qscore(p)
 
+    # the test split must not carry ground truth anywhere in the repo:
+    # drop the qscore oracle fields (and the per-method SP/TC) for those
+    # cases so no learning code can pick them up
+    test_cases = set()
+    split_path = HERE / "results" / "split.json"
+    if split_path.exists():
+        try:
+            test_cases = set(json.loads(split_path.read_text())
+                             .get(dataset, {}).get("groups", {}).get("test", []))
+        except Exception:  # noqa: BLE001
+            test_cases = set()
+
     rows = []
     for case in cases:
         scores = {m: s[case] for m, s in methods.items() if case in s}
         if not scores:
             continue
         best = max(scores.items(), key=lambda kv: (kv[1]["sp"], kv[1]["tc"]))
-        rows.append({
+        row = {
             "dataset": dataset,
             "case": case,
             "base_case": base_case(case),
             "class": balibase_class(case),
             "nseqs": nseqs.get(case),
             "pctid": pctids.get(case),
+        }
+        if case in test_cases:
+            rows.append(row)                 # no SP/TC for held-out cases
+            continue
+        row.update({
             "methods": scores,
             "oracle_best_method": best[0],
             "oracle_sp": best[1]["sp"],
             "oracle_tc": best[1]["tc"],
         })
+        rows.append(row)
     return rows
 
 
