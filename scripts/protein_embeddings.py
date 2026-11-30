@@ -4,6 +4,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 import hashlib
+import os
 
 import torch
 import torch.nn.functional as F
@@ -31,6 +32,29 @@ _model = None
 _tokenizer = None
 _mlm_model = None
 
+def _pick_device() -> str:
+    """GPU if it really fits (ESM-2 fp32 needs ~2.6GB + activations), else CPU.
+
+    A local LLM server (ollama) usually holds most of the GPU, so the free
+    memory is checked instead of just torch.cuda.is_available().
+    Override with MSA_ESM_DEVICE=cuda|cpu.
+    """
+    override = os.environ.get("MSA_ESM_DEVICE")
+    if override:
+        return override
+    if torch.cuda.is_available():
+        try:
+            free, _total = torch.cuda.mem_get_info()
+            if free > 3.2 * 1024 ** 3:
+                return "cuda"
+            print(f"  GPU busy ({free/1024**3:.1f} GB free) -> ESM on CPU")
+        except Exception:  # noqa: BLE001
+            pass
+    return "cpu"
+
+
+DEVICE = _pick_device()
+
 
 def _load_model():
     global _model, _tokenizer
@@ -45,8 +69,9 @@ def _load_model():
         print("  Loading ESM-2 model (downloading ~1.2GB)...")
         _tokenizer = EsmTokenizer.from_pretrained(MODEL_NAME)
         _model = EsmModel.from_pretrained(MODEL_NAME)
+    _model = _model.to(DEVICE)
     _model.eval()
-    print("  ESM-2 model loaded.")
+    print(f"  ESM-2 model loaded on {DEVICE}.")
     return _model, _tokenizer
 
 
@@ -64,6 +89,7 @@ def _load_mlm_model():
     else:
         print("  Loading ESM-2 MLM model...")
         _mlm_model = EsmForMaskedLM.from_pretrained(MODEL_NAME)
+    _mlm_model = _mlm_model.to(DEVICE)
     _mlm_model.eval()
     print("  ESM-2 MLM model loaded.")
     return _mlm_model, _tokenizer
@@ -177,36 +203,73 @@ def compute_residue_embeddings(fasta_text: str, max_length: int = 1022) -> List[
     if cached is not None:
         return cached
 
+    global DEVICE
     model, tokenizer = _load_model()
     entries = _parse_fasta(fasta_text)
+
+    # tokenizer adds BOS/EOS: capacity is max_length-2 residues per chunk,
+    # else truncation silently drops residues and the [start:end] copy hits a
+    # shape mismatch (1022 vs 1020)
+    capacity = max_length - 2
+    hidden = model.config.hidden_size
 
     all_embeddings = []
     with torch.no_grad():
         for seq_id, sequence in entries:
             seq_len = len(sequence)
             if seq_len == 0:
-                all_embeddings.append({"id": seq_id, "sequence": sequence, "embeddings": []})
+                all_embeddings.append({"id": seq_id, "sequence": sequence,
+                                       "embeddings": []})
                 continue
-
-            # tokenizer adds BOS/EOS: capacity is max_length-2 residues per
-            # chunk, else truncation silently drops residues and the
-            # [start:end] copy hits a shape mismatch (1022 vs 1020)
-            capacity = max_length - 2
-            full_embeddings = torch.zeros(seq_len, model.config.hidden_size)
-            for start in range(0, seq_len, capacity):
-                chunk = sequence[start:start + capacity]
-                inputs = tokenizer(chunk, return_tensors="pt", padding=False,
-                                   truncation=True, max_length=max_length)
-                outputs = model(**inputs)
-                residue_embs = outputs.last_hidden_state[0, 1:-1, :]
-                end = min(start + residue_embs.shape[0], seq_len)
-                full_embeddings[start:end] = residue_embs[:end - start]
-
             all_embeddings.append({
                 "id": seq_id,
                 "sequence": sequence,
-                "embeddings": full_embeddings,
+                "embeddings": torch.zeros(seq_len, hidden),
             })
+
+        # one padded forward pass per length-sorted batch instead of one per
+        # sequence (and on the GPU) -> the ESM sweep gets ~5-10x faster
+        chunks = []            # (seq_index, start, text)
+        for si, (_seq_id, seq) in enumerate(entries):
+            for start in range(0, len(seq), capacity):
+                chunks.append((si, start, seq[start:start + capacity]))
+        chunks.sort(key=lambda c: len(c[2]))
+
+        i = 0
+        while i < len(chunks):
+            longest = len(chunks[i][2])
+            # attention memory grows with len^2 -> keep long chunks in small
+            # groups so the batch fits the GPU
+            bs = max(1, min(8, 2048 // max(longest, 1)))
+            group = chunks[i:i + bs]
+            texts = [c[2] for c in group]
+            side = getattr(tokenizer, "padding_side", "right")
+            try:
+                tokenizer.padding_side = "right"
+                enc = tokenizer(texts, return_tensors="pt", padding=True,
+                                truncation=True, max_length=max_length)
+            finally:
+                tokenizer.padding_side = side
+            enc = {k: v.to(DEVICE) for k, v in enc.items()}
+            try:
+                out = model(**enc)
+            except torch.OutOfMemoryError:
+                # the GPU filled up mid-run (another model took memory) ->
+                # drop to CPU for the rest of the sweep
+                DEVICE = "cpu"
+                _model.to("cpu")
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                enc = {k: v.to("cpu") for k, v in enc.items()}
+                out = model(**enc)
+            hs = out.last_hidden_state
+            for j, (si, start, text) in enumerate(group):
+                take = min(len(text), hs.shape[1] - 2)
+                if take <= 0:
+                    continue
+                emb = hs[j, 1:1 + take, :].to(all_embeddings[si]["embeddings"].device)
+                all_embeddings[si]["embeddings"][start:start + take] = emb
+            i += len(group)
 
     _EMB_CACHE.clear()
     _EMB_CACHE[key] = all_embeddings

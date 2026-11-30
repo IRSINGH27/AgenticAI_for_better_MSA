@@ -53,6 +53,12 @@ def bench_env() -> Dict[str, str]:
     env = dict(os.environ)
     env["MSA_KNOWLEDGE_DIR"] = str(KB_DIR)
     env["MSA_LOGS_DIR"] = str(RUN_LOGS)
+    # the learned policy lives next to the real knowledge/ dir, which the
+    # isolation above hides -> point the pipeline at it explicitly, otherwise
+    # the bench measures the heuristic fallback, not the learned policy
+    policy = ROOT / "knowledge" / "bali_policy.json"
+    if policy.exists():
+        env["MSA_BALI_POLICY"] = str(policy)
     return env
 
 
@@ -173,7 +179,7 @@ def run_bench(args) -> int:
     methods = (["mafft", "muscle", "pipeline_learned", "pipeline_llm"]
                if args.method == "all" else [args.method])
     done = load_done() if args.resume else set()
-    pargs = _json.loads(args.pipeline_args) if args.pipeline_args else []
+    pargs = json.loads(args.pipeline_args) if args.pipeline_args else []
 
     in_dir = DATA / args.dataset / "in"
     ref_dir = DATA / args.dataset / "ref"
@@ -258,7 +264,7 @@ def main() -> int:
 
     if args._single:
         import json as _json
-        pargs = _json.loads(args.pipeline_args) if args.pipeline_args else []
+        pargs = json.loads(args.pipeline_args) if args.pipeline_args else []
         return _single(args.method, args.fasta, args.ref, args.out,
                        args.timeout, pargs, args.no_mask)
     return run_bench(args)
