@@ -112,6 +112,33 @@ straddles the boundary.
   172.0 s per case) — the LLM loop adds cost and variance without adding accuracy.
 - `n` < 10 for the two LLM-driven rows = cases that hit the 300 s timeout.
 
+### Independent dataset: SABRE (SABMark v1.65) — TEST ONLY
+
+`benchmark/data/bench1.0/sabre` is Edgar's compilation of **SABMark v1.65**
+("consistent multiple alignments constructed from SABMARK v1.65"), shipped inside the
+standard `bench.tar.gz` download — 423 cases with published qscore baselines for many
+tools (the original SABMark site is dead; the HuggingFace port is pairwise-only and
+cannot feed an MSA pipeline).
+
+It is registered **test-only** in `benchmark/dataset_roles.py`: `split.py`, `sweep.py`
+and `learn_policy.py` all refuse a test-only dataset, and a regression test asserts
+that no test-only row appears in `sweep.jsonl` / `split.json` / `features.jsonl`, that
+the shipped policy never references it, and that `labels.jsonl` carries no oracle
+fields for held-out cases.
+
+| SABRE (40 cases) | n | SP | TC | sec/case |
+|---|---|---|---|---|
+| mafft | 40 | 0.736 | 0.539 | 1.3 |
+| muscle | 40 | 0.740 | 0.552 | 1.3 |
+| **pipeline (learned policy)** | 40 | **0.740** | **0.552** | 13.8 |
+
+Two things follow. (1) **The scorer is right on a second dataset**: our MUSCLE lands
+on the published SABRE leaderboard (kalign2 0.740/0.565, mafft-linsi 0.734/0.542).
+(2) **The learned policy generalises but does not beat the best fixed aligner** — on
+SABRE it reproduces MUSCLE exactly, at ~10× the wall clock of running MUSCLE
+directly. The +0.0084 SP on BAliBASE is "beats the default", not "beats the best
+aligner"; the oracle (0.9141) shows the headroom the policy does not capture.
+
 ---
 
 ## 5. Overfitting control (the important part)
