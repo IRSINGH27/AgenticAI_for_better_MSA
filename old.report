@@ -1,0 +1,67 @@
+======================================================================================================================
+M-AGENTS BENCHMARK REPORT — generated 2026-11-30 09:58:16
+source: benchmark/results/results.jsonl   rows ok: 29   failed: 1   files: ['bali3']
+======================================================================================================================
+
+=== LEADERBOARD (mean over cases unless stated; sec_μ=mean runtime, sec_med=median) ===
+dataset    method       n      SP  SP_med      TC    gap%  hill_q1    cons   ident  aln_len   in_len   sec_μ  sec_med
+---------------------------------------------------------------------------------------------------------------------
+bali3      mafft       10   0.670   0.670   0.443    34.0     2.48   0.038   0.212    473.4    315.0     1.6      1.5
+bali3      muscle      10   0.728   0.736   0.529    38.4     2.17   0.035   0.203    519.2    315.0     1.5      1.4
+bali3      pipeline     9   0.147   0.100   0.031     6.5     3.65   0.047   0.148    285.8    305.6   132.4    132.9
+---------------------------------------------------------------------------------------------------------------------
+
+=== BEST RESULT ===
+  best mean SP : muscle    on bali3  SP=0.728 TC=0.529 gap%=38.4 n=10
+  best mean TC : muscle    on bali3  SP=0.728 TC=0.529 gap%=38.4 n=10
+  best single  : muscle    bali3/BB11001  SP=1.000 TC=1.000 (4 seqs, 57 ref cols)
+
+=== DIVERSITY SPLIT (pctid in conservative regions; conserved >= 30%, diverse < 30%) ===
+
+=== CONSERVED SETS ===
+dataset    method       n      SP      TC    gap%  aln_len   sec_μ
+------------------------------------------------------------------
+bali3      mafft        1   0.611   0.000    66.1    289.0     1.4
+bali3      muscle       1   0.611   0.000    66.8    295.0     1.4
+bali3      pipeline     1   0.000   0.000     2.5     56.0   127.2
+------------------------------------------------------------------
+
+=== DIVERSE SETS ===
+dataset    method       n      SP      TC    gap%  aln_len   sec_μ
+------------------------------------------------------------------
+bali3      mafft        9   0.677   0.493    30.4    493.9     1.6
+bali3      muscle       9   0.740   0.588    35.2    544.1     1.5
+bali3      pipeline     8   0.166   0.034     7.0    314.5   133.0
+------------------------------------------------------------------
+
+=== BY BALIBASE CLASS (case id -> reference set; BBS* merged into base class) ===
+class    method       n      SP      TC    gap%   sec_μ
+-------------------------------------------------------
+ref11    mafft       10   0.670   0.443    34.0     1.6
+ref11    muscle      10   0.728   0.529    38.4     1.5
+ref11    pipeline     9   0.147   0.031     6.5   132.4
+-------------------------------------------------------
+
+=== COLUMN GLOSSARY ===
+  column           meaning / formula
+  ----------------------------------------------------------------------------------------------------
+  dataset          Benchmark dataset directory under data/bench1.0/ (e.g. bali3 = BAliBASE v3).
+  method           Which system produced the alignment: mafft, muscle, pipeline (our loop).
+  n                Number of scored runs (cases) aggregated in this row.
+  SP               Sum-of-Pairs / Q-score vs reference: correctly aligned residue pairs / total reference pairs, over assessment (uppercase) columns only. Higher better, 0..1.
+  SP_med           Median of SP across cases (SP column is the mean).
+  TC               Total Column: fraction of reference alignment columns reproduced exactly. Higher better, 0..1; stricter than SP.
+  gap%             100 x gap_fraction; gap_fraction = gap cells / (alignment_length x n_seqs). Our internal quality gate — NOT ground truth.
+  hill_q1          hill_q1_avg: per-column true diversity exp(Shannon entropy, nats), averaged over columns (gaps excluded). 1 = conserved, >10 = very diverse.
+  conservation     Mean over columns of 1 - H/Hmax (H = Shannon entropy base 2, Hmax = log2(min(distinct residues, 20))); gaps excluded. Higher = more conserved.
+  ident            Mean pairwise identity over non-gap positions, averaged across all sequence pairs. Family similarity, not accuracy.
+  aln_len          alignment_length of the produced MSA (number of columns), mean/median.
+  in_len           Input sequence length BEFORE alignment: mean ungapped length per case, averaged over cases (raw files in data/bench1.0/<ds>/in/).
+  sec_μ            Mean wall-clock runtime per case (seconds).
+  sec_med          Median wall-clock runtime per case (seconds).
+  cons/div split   Cases grouped by pctid from info/pctids.txt: >= 30% id = conserved, < 30% = diverse. pctid is measured in conservative regions.
+  class            BAliBASE reference set from the case id: ref11 equidistant, ref12 orphan/divergent subfamilies, ref20 large terminal extensions, ref30 terminal extensions, ref40 internal insertions, ref50 repeats. BBS* variants share the base class.
+  sp_score         Our INTERNAL sp_score: per column (gaps removed) fraction of matching residue pairs, averaged over columns. Approximates SP WITHOUT a reference — do not confuse with the SP column.
+  cs_score         Column Score: fraction of columns where all residues are identical. Higher better.
+  gap_distribution Standard deviation of per-column gap fractions; lower = gaps more evenly spread.
+  pearson_r        Linear correlation of our metric vs reference SP: +1 perfect positive, 0 none, -1 perfect negative.
