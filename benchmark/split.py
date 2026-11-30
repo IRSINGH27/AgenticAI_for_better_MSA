@@ -16,6 +16,9 @@ Usage:
   python split.py --dataset bali3 --train 0.7 --dev 0.15 --test 0.15
 """
 import argparse
+import sys
+
+from dataset_roles import assert_learnable
 import json
 import pathlib
 import random
@@ -143,6 +146,8 @@ def main() -> int:
     ap.add_argument("--dev", type=float, default=0.20)
     ap.add_argument("--test", type=float, default=0.20)
     args = ap.parse_args()
+
+    assert_learnable(args.dataset)
 
     ratios = {"train": args.train, "dev": args.dev, "test": args.test}
     total = sum(ratios.values())

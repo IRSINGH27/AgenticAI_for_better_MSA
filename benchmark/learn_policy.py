@@ -44,6 +44,7 @@ KB = ROOT / "knowledge"
 KB_ACTIVE = KB / "bali_policy.json"
 
 sys.path.insert(0, str(SCRIPTS))
+from dataset_roles import assert_learnable
 from feature_extract import FEATURE_KEYS, feature_vector as _vec  # noqa: E402
 
 ESM_GAP_BAND = 0.05
@@ -359,6 +360,8 @@ def main() -> int:
                          "train+dev = declared final refit on all non-test "
                          "cases (test is never included)")
     args = ap.parse_args()
+
+    assert_learnable(args.dataset)
 
     split, labels, feats, sweep, cases = load_all(args.dataset, args.esm)
     train, dev = cases["train"], cases["dev"]

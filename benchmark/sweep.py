@@ -34,6 +34,8 @@ import pathlib
 import random
 import sys
 import tempfile
+
+from dataset_roles import assert_learnable
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -337,6 +339,8 @@ def main() -> int:
     if args._esm or args._esm_post:
         return internal_esm("_esm" if args._esm else "_esm_post",
                             args.fasta, args.aln, args.out)
+
+    assert_learnable(args.dataset)
 
     split_names = [s.strip() for s in args.split.split(",") if s.strip()]
     cases = select_cases(args.dataset, split_names, args.limit)

@@ -1343,6 +1343,98 @@ def test_dashboard_by_problem():
     print("✓ dashboard by problem type works\n")
 
 
+
+def test_test_only_datasets_never_leak_into_learning():
+    """Datasets reserved for TESTING must not appear in the supervision path.
+
+    sabre (SABMark v1.65-derived) is used to check that the learned policy
+    generalises beyond BAliBASE. It must never be swept, split, featured or
+    fitted, and nothing from it may reach the shipped policy.
+    """
+    print("=== Testing test-only dataset isolation ===")
+    import json
+    import pathlib
+
+    bench = pathlib.Path(__file__).resolve().parent.parent / "benchmark"
+    sys.path.insert(0, str(bench))
+    from dataset_roles import TEST_ONLY_DATASETS, assert_learnable, is_test_only
+
+    assert TEST_ONLY_DATASETS, "no test-only dataset registered"
+    results = bench / "results"
+
+    # 1. the guard refuses a test-only dataset
+    for ds in TEST_ONLY_DATASETS:
+        try:
+            assert_learnable(ds)
+            raise AssertionError(f"guard must refuse test-only dataset {ds}")
+        except SystemExit as e:
+            assert "TEST-ONLY" in str(e), f"unclear guard message: {e}"
+    print(f"  ✓ guard refuses {sorted(TEST_ONLY_DATASETS)}")
+
+    # 2. no sweep rows (the supervision source) for a test-only dataset
+    sweep = results / "sweep.jsonl"
+    if sweep.exists():
+        for line in sweep.read_text().splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            assert not is_test_only(r.get("dataset")), (
+                f"sweep.jsonl holds test-only dataset row: {r.get('dataset')}"
+            )
+        print("  ✓ sweep.jsonl has no test-only dataset rows")
+
+    # 3. no split for a test-only dataset
+    split_file = results / "split.json"
+    if split_file.exists():
+        split = json.loads(split_file.read_text())
+        for ds in split:
+            assert not is_test_only(ds), f"split.json holds test-only dataset {ds}"
+        print("  ✓ split.json has no test-only dataset")
+
+    # 4. no features for a test-only dataset
+    feat_file = results / "features.jsonl"
+    if feat_file.exists():
+        for line in feat_file.read_text().splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            assert not is_test_only(r.get("dataset")), (
+                f"features.jsonl holds test-only dataset row: {r.get('dataset')}"
+            )
+        print("  ✓ features.jsonl has no test-only dataset rows")
+
+    # 5. the shipped policy mentions no test-only dataset
+    kb = pathlib.Path(__file__).resolve().parent.parent / "knowledge" / "bali_policy.json"
+    if kb.exists():
+        blob = json.dumps(json.loads(kb.read_text())).lower()
+        for ds in TEST_ONLY_DATASETS:
+            assert ds.lower() not in blob, (
+                f"shipped policy references test-only dataset {ds}"
+            )
+        print("  ✓ shipped policy has no test-only dataset reference")
+
+    # 6. no ground truth for the held-out test split (leak regression)
+    labels_file = results / "labels.jsonl"
+    split_file = results / "split.json"
+    if labels_file.exists() and split_file.exists():
+        groups = json.loads(split_file.read_text())
+        for ds, sp in groups.items():
+            test_cases = set(sp.get("groups", {}).get("test", []))
+            if not test_cases:
+                continue
+            for line in labels_file.read_text().splitlines():
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                if r.get("case") in test_cases and r.get("dataset") == ds:
+                    for key in ("oracle_sp", "oracle_tc", "methods"):
+                        assert key not in r, (
+                            f"labels.jsonl leaks {key} for test case {r.get('case')}"
+                        )
+        print("  ✓ labels.jsonl carries no oracle fields for test cases")
+    print("✓ test-only datasets stay out of the learning path")
+
+
 def main():
     print("Running all tests...\n")
 
@@ -1378,6 +1470,7 @@ def main():
     test_esm_post_stats()
     test_esm_post_decision_gate()
     test_derive_warm_plan()
+    test_test_only_datasets_never_leak_into_learning()
 
     print("All tests completed!")
 
