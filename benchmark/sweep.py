@@ -133,7 +133,8 @@ def internal_esm(mode: str, fasta_path: str, aln_path: str | None, out_path: str
             from esm_analysis import run_esm_analysis
             aln = pathlib.Path(aln_path).read_text() if aln_path else ""
             res = run_esm_analysis(fasta_text=fasta_text, alignment=aln,
-                                   refine_gaps_flag=True, alpha=2.0)
+                                   refine_gaps_flag=True, alpha=2.0,
+                                   report=False)
             payload = {"alignment": res.get("final_alignment") or ""}
             if not payload["alignment"]:
                 payload["error"] = "esm_post returned no final_alignment"

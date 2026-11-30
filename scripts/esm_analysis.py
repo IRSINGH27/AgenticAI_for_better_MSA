@@ -433,26 +433,31 @@ def generate_column_report(analysis: Dict, alignment: str) -> str:
 
 def run_esm_analysis(fasta_text: str, alignment: str,
                      refine_gaps_flag: bool = False,
-                     alpha: float = 2.0) -> Dict:
-    print("\n  Running ESM probability analysis...")
-    prob_data = compute_residue_probabilities(fasta_text)
-
-    print("  Comparing ESM conservation vs observed conservation...")
-    analysis = analyze_conservation(alignment, prob_data)
-
+                     alpha: float = 2.0, report: bool = True) -> Dict:
+    """report=False skips the probability/report pass (sweep only keeps the
+    refined alignment; probabilities do not feed refine_gaps)."""
     final_alignment = alignment
     gap_info = {"gap_refined": False, "gap_changes": 0}
+    analysis: Dict = {}
+    rep = ""
+
+    if report:
+        print("\n  Running ESM probability analysis...")
+        prob_data = compute_residue_probabilities(fasta_text)
+        print("  Comparing ESM conservation vs observed conservation...")
+        analysis = analyze_conservation(alignment, prob_data)
 
     if refine_gaps_flag:
         print("  Refining gap placement with ESM conservation scores...")
         final_alignment, gap_info = refine_gaps(fasta_text, alignment, alpha=alpha)
         analysis.update(gap_info)
 
-    report = generate_column_report(analysis, final_alignment)
-    print(f"\n{report}\n")
+    if report:
+        rep = generate_column_report(analysis, final_alignment)
+        print(f"\n{rep}\n")
 
     return {
         "analysis": analysis,
-        "report": report,
+        "report": rep,
         "final_alignment": final_alignment,
     }

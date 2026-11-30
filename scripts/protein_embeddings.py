@@ -171,17 +171,18 @@ def compute_residue_embeddings(fasta_text: str, max_length: int = 1022) -> List[
                 all_embeddings.append({"id": seq_id, "sequence": sequence, "embeddings": []})
                 continue
 
-            chunks = []
-            for start in range(0, seq_len, max_length):
-                chunk = sequence[start:start + max_length]
-                chunks.append((start, chunk))
-
+            # tokenizer adds BOS/EOS: capacity is max_length-2 residues per
+            # chunk, else truncation silently drops residues and the
+            # [start:end] copy hits a shape mismatch (1022 vs 1020)
+            capacity = max_length - 2
             full_embeddings = torch.zeros(seq_len, model.config.hidden_size)
-            for start, chunk in chunks:
-                inputs = tokenizer(chunk, return_tensors="pt", padding=False, truncation=True, max_length=max_length)
+            for start in range(0, seq_len, capacity):
+                chunk = sequence[start:start + capacity]
+                inputs = tokenizer(chunk, return_tensors="pt", padding=False,
+                                   truncation=True, max_length=max_length)
                 outputs = model(**inputs)
                 residue_embs = outputs.last_hidden_state[0, 1:-1, :]
-                end = min(start + max_length, seq_len)
+                end = min(start + residue_embs.shape[0], seq_len)
                 full_embeddings[start:end] = residue_embs[:end - start]
 
             all_embeddings.append({
