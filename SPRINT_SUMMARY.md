@@ -96,16 +96,21 @@ straddles the boundary.
 
 ### Benchmark report (`report.txt`, same 10 cases for every method)
 
-| method | SP | TC | sec/case |
-|---|---|---|---|
-| mafft | 0.670 | 0.443 | 1.7 |
-| muscle | 0.728 | 0.529 | 1.5 |
-| pipeline (previous version) | 0.145 | 0.034 | 133.1 |
-| **pipeline (learned policy)** | **0.728** | **0.529** | **23.2** |
+| method | n | SP | TC | sec/case |
+|---|---|---|---|---|
+| mafft | 10 | 0.670 | 0.443 | 1.7 |
+| muscle | 10 | 0.728 | 0.529 | 1.5 |
+| pipeline (previous version) | 8 | 0.145 | 0.034 | 133.1 |
+| **pipeline (learned policy)** | 10 | **0.728** | **0.529** | **23.2** |
+| pipeline (LLM + policy in prompt) | 8 | 0.515 | 0.290 | 172.0 |
 
-The learned-policy pipeline now matches the best fixed aligner (MUSCLE) in SP and TC,
-versus SP 0.145 / TC 0.034 for the previous LLM-driven pipeline, at ~5.7× less
-runtime than before.
+- The learned-policy pipeline matches the best fixed aligner (MUSCLE) in SP *and* TC,
+  versus SP 0.145 / TC 0.034 for the previous LLM-driven pipeline — at ~5.7× less
+  runtime than before.
+- The **deterministic** learned policy also beats the LLM-assisted mode that gets the
+  same policy in its prompt (0.728 vs 0.515 SP) at 7.4× less wall clock (23.2 s vs
+  172.0 s per case) — the LLM loop adds cost and variance without adding accuracy.
+- `n` < 10 for the two LLM-driven rows = cases that hit the 300 s timeout.
 
 ---
 
