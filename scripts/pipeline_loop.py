@@ -510,17 +510,39 @@ def run_pipeline(
     if esm_post == "always":
         should_post = True
         post_reason = "always"
-    elif esm_post == "if_bad" and esm_gap_before > ESM_POST_BAD_GAP:
-        advice = get_esm_post_advice(esm_gap_before)
-        if advice != "avoid":
-            should_post = True
-            post_reason = f"required: gap={esm_gap_before:.3f}>{ESM_POST_BAD_GAP}, advice={advice}"
-        else:
-            post_reason = f"skip: advice=avoid gap={esm_gap_before:.3f}"
     elif esm_post == "off":
         post_reason = "esm_post=off"
     else:
-        post_reason = f"gap={esm_gap_before:.3f}<={ESM_POST_BAD_GAP}"
+        # "if_bad" (default): policy-governed modes replace the hardcoded
+        # gap>ESM_POST_BAD_GAP rule with the BAliBASE-learned post_band
+        # (gap band where esm_post measured delta-SP > 0 on train+dev).
+        pol = None
+        if policy != "heuristic":
+            try:
+                from learned_policy import load_policy
+                pol = load_policy()
+            except Exception:
+                pol = None
+        band = ((pol or {}).get("esm") or {}).get("post_band") if pol else None
+        if pol:
+            if band and float(band[0]) <= esm_gap_before <= float(band[1]):
+                should_post = True
+                post_reason = (f"policy: esm post_band {band} covers "
+                               f"gap={esm_gap_before:.3f}")
+            elif band:
+                post_reason = (f"policy: gap={esm_gap_before:.3f} outside "
+                               f"post_band {band}")
+            else:
+                post_reason = "policy: no post_band with measured SP gain"
+        elif esm_gap_before > ESM_POST_BAD_GAP:
+            advice = get_esm_post_advice(esm_gap_before)
+            if advice != "avoid":
+                should_post = True
+                post_reason = f"required: gap={esm_gap_before:.3f}>{ESM_POST_BAD_GAP}, advice={advice}"
+            else:
+                post_reason = f"skip: advice=avoid gap={esm_gap_before:.3f}"
+        else:
+            post_reason = f"gap={esm_gap_before:.3f}<={ESM_POST_BAD_GAP}"
 
     # legacy explicit flags still force analysis/refine
     run_refine = should_post or esm_refine_gaps

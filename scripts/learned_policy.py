@@ -178,6 +178,11 @@ def policy_block(sequence_type: Optional[str] = None,
     else:
         lines.append("esm probe: no band with measured SP gain yet — do NOT "
                       "switch to esm2 on gap alone")
+    if esm.get("post_band"):
+        lines.append(f"esm post band (delta-SP measured): gap in "
+                     f"[{esm['post_band'][0]}, {esm['post_band'][1]}] -> run esm_post refine")
+    else:
+        lines.append("esm post: no band with measured SP gain — skip esm_post")
     lines.append("Precedence: BAliBASE policy > warm start > RAG > heuristics. "
                  "Trim stays gentle: -gappyout / -automated1 ONLY.")
     return "\n".join(lines)
