@@ -96,8 +96,10 @@ def _single(method: str, fasta_path: str, ref_path: str, out_path: str,
         elif method == "muscle":
             from muscle_runner import run_muscle
             alignment = run_muscle(fasta_text, {"algorithm": "align"})
-        elif method == "pipeline":
+        elif method.startswith("pipeline"):
             # Re-exec ourselves under the AI env for the full pipeline
+            # (pipeline / pipeline_learned / pipeline_llm — label only, the
+            #  policy mode comes from --pipeline-args)
             tmp_out = out_path + ".pipe.json"
             cmd = [AI_PY, str(HERE / "pipeline_case.py"),
                    "--fasta", fasta_path, "--out", tmp_out] + pipeline_args
@@ -168,9 +170,10 @@ def run_bench(args) -> int:
     if args.limit:
         cases = cases[: args.limit]
 
-    methods = (["mafft", "muscle", "pipeline"] if args.method == "all"
-               else [args.method])
+    methods = (["mafft", "muscle", "pipeline_learned", "pipeline_llm"]
+               if args.method == "all" else [args.method])
     done = load_done() if args.resume else set()
+    pargs = _json.loads(args.pipeline_args) if args.pipeline_args else []
 
     in_dir = DATA / args.dataset / "in"
     ref_dir = DATA / args.dataset / "ref"
@@ -189,12 +192,17 @@ def run_bench(args) -> int:
                 n_skip += 1
                 continue
             tmp_out = RESULTS / f".tmp_{args.dataset}_{case}_{method}.json"
+            extra_args = list(pargs) if pargs else []
+            if method == "pipeline_learned" and "--policy" not in extra_args:
+                extra_args += ["--policy", "learned"]
+            elif method == "pipeline_llm" and "--policy" not in extra_args:
+                extra_args += ["--policy", "bali"]
             cmd = [BENCH_PY, str(pathlib.Path(__file__).resolve()),
                    "--_single", "--method", method,
                    "--fasta", str(fasta), "--ref", str(ref),
                    "--out", str(tmp_out),
                    "--timeout", str(args.timeout),
-                   "--pipeline-args", args.pipeline_args,
+                   "--pipeline-args", json.dumps(extra_args),
                    ] + (["--no-mask"] if args.no_mask else [])
             r = run_subprocess(cmd, timeout=args.timeout + 30, env=bench_env())
             if tmp_out.exists():
@@ -226,7 +234,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", choices=DATASETS, default="bali3")
-    ap.add_argument("--method", choices=["pipeline", "mafft", "muscle", "all"],
+    ap.add_argument("--method",
+                    choices=["pipeline", "pipeline_learned", "pipeline_llm",
+                             "mafft", "muscle", "all"],
                     default="all")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--timeout", type=float, default=120.0,

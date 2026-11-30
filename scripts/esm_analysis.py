@@ -310,10 +310,59 @@ def refine_gaps(fasta_text: str, alignment: str, alpha: float = 2.0,
         return out
 
     original_gaps = sum(s.count("-") for s in sequences)
+    # runtime guards: long gap runs are terminal/huge (moving them buys
+    # little and costs a lot of column rescoring), and the candidate budget
+    # keeps a single case bounded.
+    MAX_RUN = 30
+    SHIFTS = (-1, 1)
+    PASSES = 2
+    BUDGET = 1500
+
+    def posmap_of(row):
+        pm, k = [], 0
+        for ch in row:
+            if ch == "-":
+                pm.append(-1)
+            else:
+                pm.append(k)
+                k += 1
+        return pm
+
+    def cohesion_cols(cols, pm_r0, r0):
+        """Mean pairwise ESM cosine per column under a candidate row."""
+        out = {}
+        for c in cols:
+            vecs = []
+            for r in range(n):
+                pm = pm_r0 if r == r0 else posmap[r]
+                k = pm[c]
+                if k >= 0 and embs[r].numel() > 0 and k < embs[r].shape[0]:
+                    vecs.append(embs[r][k])
+            if len(vecs) < 2:
+                out[c] = 0.0
+                continue
+            mat = torch.stack(vecs)
+            sm = cosine_similarity_matrix(mat, mat)
+            out[c] = (sm.sum() - torch.trace(sm)).item() / \
+                (len(vecs) * (len(vecs) - 1))
+        return out
+
+    def reward(r0, c, row):
+        # prefer placing r0's gap under other sequences' gaps
+        if row[c] != "-":
+            return 0.0
+        return 0.05 if any(seqs[r][c] == "-" for r in range(n) if r != r0) else 0.0
+
+    # cached per-column scores for the current alignment state
+    coh = cohesion_cols(range(L), posmap[0], 0)
     moves = 0
-    for _pass in range(3):
+    budget = BUDGET
+
+    for _pass in range(PASSES):
         changed = False
         for r0 in range(n):
+            if budget <= 0:
+                break
             row = seqs[r0]
             c = 0
             while c < L:
@@ -324,54 +373,37 @@ def refine_gaps(fasta_text: str, alignment: str, alpha: float = 2.0,
                 while c < L and row[c] == "-":
                     c += 1
                 e0 = c
+                g = e0 - s0
+                if g > MAX_RUN:
+                    continue
                 best = None
                 best_delta = 1e-4
-                for d in (-2, -1, 1, 2):
+                for d in SHIFTS:
+                    if budget <= 0:
+                        break
                     cand = move_run(row, s0, e0, d)
                     if cand is None:
                         continue
-                    lo = min(s0, s0 + d)
-                    hi = max(e0, e0 + d)
-                    # score before/after over affected window (only r0 changes)
-                    saved = row[:]
-                    seqs[r0] = cand
-                    posmap[r0] = [(-1 if ch == "-" else 0) for ch in cand]
-                    # rebuild posmap properly for candidate
-                    pm, k = [], 0
-                    for ch in cand:
-                        if ch == "-":
-                            pm.append(-1)
-                        else:
-                            pm.append(k)
-                            k += 1
-                    posmap[r0] = pm
-                    after = window_score(r0, lo, hi)
-                    seqs[r0] = row
-                    # restore posmap for row
-                    pm, k = [], 0
-                    for ch in row:
-                        if ch == "-":
-                            pm.append(-1)
-                        else:
-                            pm.append(k)
-                            k += 1
-                    posmap[r0] = pm
-                    before = window_score(r0, lo, hi)
+                    budget -= 1
+                    t0 = s0 + d
+                    affected = set(range(s0, e0)) | set(range(t0, t0 + g))
+                    pm_cand = posmap_of(cand)
+                    after_coh = cohesion_cols(sorted(affected), pm_cand, r0)
+                    before = sum(coh[c2] + reward(r0, c2, row)
+                                 for c2 in affected)
+                    after = sum(after_coh[c2] + reward(r0, c2, cand)
+                                for c2 in affected)
                     delta = after - before
                     if delta > best_delta:
                         best_delta = delta
-                        best = cand
+                        best = (cand, pm_cand, affected)
                 if best is not None:
-                    seqs[r0] = best
-                    pm, k = [], 0
-                    for ch in best:
-                        if ch == "-":
-                            pm.append(-1)
-                        else:
-                            pm.append(k)
-                            k += 1
-                    posmap[r0] = pm
-                    row = best
+                    cand, pm_cand, affected = best
+                    seqs[r0] = cand
+                    posmap[r0] = pm_cand
+                    row = cand
+                    for c2 in affected:
+                        coh[c2] = cohesion_cols([c2], pm_cand, r0)[c2]
                     moves += 1
                     changed = True
         if not changed:

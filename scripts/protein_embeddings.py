@@ -3,6 +3,8 @@ import pathlib
 import re
 from typing import Dict, List, Optional, Tuple
 
+import hashlib
+
 import torch
 import torch.nn.functional as F
 from transformers import EsmModel, EsmForMaskedLM, EsmTokenizer
@@ -159,7 +161,22 @@ def _parse_fasta(fasta_text: str) -> List[Tuple[str, str]]:
     return entries
 
 
+_EMB_CACHE: dict = {}
+
+
 def compute_residue_embeddings(fasta_text: str, max_length: int = 1022) -> List[Dict]:
+    """Residue embeddings per sequence.
+
+    Cached by FASTA content: the ESM post-refine runs once per base
+    alignment, and the embeddings depend only on the input sequences — so the
+    second base reused the first computation (that alone halved the ESM
+    post time). One case is kept resident.
+    """
+    key = hashlib.sha1(fasta_text.encode()).hexdigest()
+    cached = _EMB_CACHE.get(key)
+    if cached is not None:
+        return cached
+
     model, tokenizer = _load_model()
     entries = _parse_fasta(fasta_text)
 
@@ -191,6 +208,8 @@ def compute_residue_embeddings(fasta_text: str, max_length: int = 1022) -> List[
                 "embeddings": full_embeddings,
             })
 
+    _EMB_CACHE.clear()
+    _EMB_CACHE[key] = all_embeddings
     return all_embeddings
 
 
