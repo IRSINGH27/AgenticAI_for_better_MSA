@@ -224,134 +224,174 @@ def _needleman_wunsch_with_position_gaps(
 
 def refine_gaps(fasta_text: str, alignment: str, alpha: float = 2.0,
                 gap_open: float = -2.0, gap_extend: float = -0.5) -> Tuple[str, Dict]:
-    from protein_embeddings import compute_residue_embeddings
+    """Greedy gap-run relocation on the BASE alignment guided by ESM embeddings.
+
+    Keeps the input alignment's records, order, names and residue content
+    intact — only moves existing gap runs to columns where the ESM residue
+    embeddings of the column are more cohesive (or under other sequences'
+    gaps).  This is a refinement, not a de-novo re-alignment: SP/TC vs the
+    input alignment can shift only where gaps move.
+    """
+    from protein_embeddings import compute_residue_embeddings, cosine_similarity_matrix
 
     sequences = parse_sequences(alignment)
     if not sequences or len(sequences) < 2:
         return alignment, {"gap_refined": False, "gap_changes": 0}
-    # keep original record names — the SP/TC scorer matches sequences by name,
-    # so renaming to seq_0.. would score 0 against the reference
     headers = [ln[1:].strip() for ln in alignment.splitlines()
                if ln.startswith(">")]
     if len(headers) != len(sequences):
         headers = []
+    L = len(sequences[0])
+    if any(len(s) != L for s in sequences):
+        return alignment, {"gap_refined": False, "gap_changes": 0,
+                           "error": "ragged input"}
 
-    clean_seqs = [s.replace("-", "") for s in sequences]
-
-    print(f"  ESM refine: Computing residue embeddings...")
+    print("  ESM refine: Computing residue embeddings...")
     residue_data = compute_residue_embeddings(fasta_text)
-    # pair by sequence CONTENT: MAFFT/MUSCLE reorder records, so pairing by
-    # index mixes up embeddings vs sequences (length mismatch -> IndexError,
-    # or worse, silently wrong similarities)
     emb_by_seq = {}
     for entry in residue_data:
         key = (entry.get("sequence") or "").replace("-", "").upper()
         if key and key not in emb_by_seq:
             emb_by_seq[key] = entry["embeddings"]
-    residue_embs = [emb_by_seq.get(s.upper(), torch.zeros(0))
-                    for s in clean_seqs]
+    seqs = [list(s) for s in sequences]
+    n = len(seqs)
+    embs = []
+    posmap = []
+    for r in range(n):
+        embs.append(emb_by_seq.get(sequences[r].replace("-", "").upper(),
+                                   torch.zeros(0)))
+        pm, k = [], 0
+        for c in range(L):
+            if seqs[r][c] == "-":
+                pm.append(-1)
+            else:
+                pm.append(k)
+                k += 1
+        posmap.append(pm)
 
-    print(f"  ESM refine: Computing residue probabilities...")
-    prob_data = compute_residue_probabilities(fasta_text)
+    def col_cohesion(c: int) -> float:
+        """Mean pairwise ESM cosine similarity of residues in column c."""
+        vecs = []
+        for r in range(n):
+            k = posmap[r][c]
+            if k >= 0 and embs[r].numel() > 0 and k < embs[r].shape[0]:
+                vecs.append(embs[r][k])
+        if len(vecs) < 2:
+            return 0.0
+        mat = torch.stack(vecs)
+        sm = cosine_similarity_matrix(mat, mat)
+        m = (sm.sum() - torch.trace(sm)).item()
+        return m / (len(vecs) * (len(vecs) - 1))
 
-    print(f"  ESM refine: Computing position-specific gap penalties (alpha={alpha})...")
-    gap_penalties = _compute_position_gap_penalties(clean_seqs, prob_data, gap_open, alpha)
+    def gap_reward(r0: int, c: int) -> float:
+        # prefer placing r0's gap under other sequences' gaps
+        if seqs[r0][c] != "-":
+            return 0.0
+        others_gap = any(seqs[r][c] == "-" for r in range(n) if r != r0)
+        return 0.05 if others_gap else 0.0
+
+    def window_score(r0: int, a: int, b: int) -> float:
+        return sum(col_cohesion(c) + gap_reward(r0, c)
+                   for c in range(a, b))
+
+    def move_run(row: list, s: int, e: int, d: int):
+        g = e - s
+        t = s + d
+        if t < 0 or t + g > L or s < t < e:
+            return None
+        residues = row[:s] + row[e:]
+        if t <= s:
+            k = t
+        else:                    # t >= e
+            k = t - g
+        out = residues[:k] + ["-"] * g + residues[k:]
+        if len(out) != L:
+            return None
+        return out
 
     original_gaps = sum(s.count("-") for s in sequences)
+    moves = 0
+    for _pass in range(3):
+        changed = False
+        for r0 in range(n):
+            row = seqs[r0]
+            c = 0
+            while c < L:
+                if row[c] != "-":
+                    c += 1
+                    continue
+                s0 = c
+                while c < L and row[c] == "-":
+                    c += 1
+                e0 = c
+                best = None
+                best_delta = 1e-4
+                for d in (-2, -1, 1, 2):
+                    cand = move_run(row, s0, e0, d)
+                    if cand is None:
+                        continue
+                    lo = min(s0, s0 + d)
+                    hi = max(e0, e0 + d)
+                    # score before/after over affected window (only r0 changes)
+                    saved = row[:]
+                    seqs[r0] = cand
+                    posmap[r0] = [(-1 if ch == "-" else 0) for ch in cand]
+                    # rebuild posmap properly for candidate
+                    pm, k = [], 0
+                    for ch in cand:
+                        if ch == "-":
+                            pm.append(-1)
+                        else:
+                            pm.append(k)
+                            k += 1
+                    posmap[r0] = pm
+                    after = window_score(r0, lo, hi)
+                    seqs[r0] = row
+                    # restore posmap for row
+                    pm, k = [], 0
+                    for ch in row:
+                        if ch == "-":
+                            pm.append(-1)
+                        else:
+                            pm.append(k)
+                            k += 1
+                    posmap[r0] = pm
+                    before = window_score(r0, lo, hi)
+                    delta = after - before
+                    if delta > best_delta:
+                        best_delta = delta
+                        best = cand
+                if best is not None:
+                    seqs[r0] = best
+                    pm, k = [], 0
+                    for ch in best:
+                        if ch == "-":
+                            pm.append(-1)
+                        else:
+                            pm.append(k)
+                            k += 1
+                    posmap[r0] = pm
+                    row = best
+                    moves += 1
+                    changed = True
+        if not changed:
+            break
 
-    from protein_embeddings import cosine_similarity_matrix
-
-    n = len(clean_seqs)
-    if n == 0:
-        return alignment, {"gap_refined": False, "gap_changes": 0}
-
-    seq_sims = torch.zeros(n, n)
-    for i in range(n):
-        for j in range(i + 1, n):
-            if residue_embs[i].numel() > 0 and residue_embs[j].numel() > 0:
-                sim = cosine_similarity_matrix(residue_embs[i], residue_embs[j])
-                seq_sims[i, j] = sim.mean().item()
-                seq_sims[j, i] = seq_sims[i, j]
-        seq_sims[i, i] = 1.0
-
-    total_scores = []
-    for i in range(n):
-        total = sum(seq_sims[i, j].item() for j in range(n) if i != j)
-        total_scores.append(total)
-
-    center = total_scores.index(max(total_scores))
-    center_embs = residue_embs[center]
-    aligned = [list(clean_seqs[center])]
-    aligned_idx = [center]          # parallel to aligned: which input seq
-
-    for i in range(n):
-        if i == center:
-            continue
-
-        center_penalties = gap_penalties[:len(aligned[0])]
-        seq_penalties = gap_penalties[:len(clean_seqs[i])]
-
-        a1, a2, _ = _needleman_wunsch_with_position_gaps(
-            "".join(aligned[0]), clean_seqs[i],
-            center_embs, residue_embs[i],
-            center_penalties, seq_penalties,
-            gap_extend
-        )
-
-        new_aligned = [list(a1)]
-
-        new_center_embs = torch.zeros(len(a1), center_embs.shape[1] if center_embs.numel() > 0 else 1)
-        orig_idx = 0
-        for k, c in enumerate(a1):
-            if c == "-":
-                new_center_embs[k] = 0
-            else:
-                if orig_idx < center_embs.shape[0]:
-                    new_center_embs[k] = center_embs[orig_idx]
-                orig_idx += 1
-        center_embs = new_center_embs
-
-        for existing in aligned[1:]:
-            new_existing = []
-            orig_idx = 0
-            for k, c in enumerate(a1):
-                if c == "-":
-                    new_existing.append(existing[orig_idx] if orig_idx < len(existing) else "-")
-                else:
-                    new_existing.append(existing[orig_idx] if orig_idx < len(existing) else "-")
-                    orig_idx += 1
-            while orig_idx < len(existing):
-                new_existing.append(existing[orig_idx])
-                orig_idx += 1
-            new_aligned.append(new_existing)
-
-        new_aligned.append(list(a2))
-        aligned = new_aligned
-        aligned_idx.append(i)
-
-    # zip(*aligned) would transpose sequences into columns (nseq records of
-    # nchar each) — join each sequence list directly
-    refined_seqs = ["".join(s) for s in aligned]
+    refined_seqs = ["".join(s) for s in seqs]
     new_gaps = sum(s.count("-") for s in refined_seqs)
-    gap_changes = abs(new_gaps - original_gaps)
-
     output_lines = []
     for idx, seq in enumerate(refined_seqs):
-        if headers and idx < len(aligned_idx):
-            name = headers[aligned_idx[idx]]
-        else:
-            name = f"seq_{idx}"
+        name = headers[idx] if headers else f"seq_{idx}"
         output_lines.append(f">{name}")
         for i in range(0, len(seq), 80):
-            output_lines.append(seq[i:i+80])
-
+            output_lines.append(seq[i:i + 80])
     refined_alignment = "\n".join(output_lines)
 
     return refined_alignment, {
-        "gap_refined": True,
+        "gap_refined": moves > 0,
         "original_gaps": original_gaps,
         "new_gaps": new_gaps,
-        "gap_changes": gap_changes,
+        "gap_changes": moves,
         "alpha": alpha,
     }
 

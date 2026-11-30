@@ -151,6 +151,13 @@ def simulate(case, p, sweep, feats, has_esm):
         tool, t_strat = p["low_id_tool"].split(":", 1)
     if gap > p["gap_cut"]:
         tool, t_strat = p["high_gap_tool"].split(":", 1)
+    # Hill-number threshold (column diversity learned from BAliBASE):
+    # high Hill q1/q2 = columns still diverse after alignment -> poor
+    hill_metric = p.get("hill_metric") or "hill_q1_avg"
+    hill = fm.get(hill_metric)
+    if p.get("hill_cut") is not None and hill is not None \
+            and float(hill) > float(p["hill_cut"]):
+        tool, t_strat = p["hill_tool"].split(":", 1)
     if has_esm and p.get("esm_gap") is not None and gap >= p["esm_gap"]:
         tool, t_strat = "esm2", "local"
 
@@ -172,19 +179,24 @@ def simulate(case, p, sweep, feats, has_esm):
 
 PARAM_GRID = {
     "default_tool": ["mafft:--auto", "mafft:--localpair", "muscle:align"],
-    "id_cut": [0.15, 0.20, 0.25, 0.30, 0.35],
+    "id_cut": [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.60],
     "low_id_tool": ["muscle:align", "mafft:--localpair"],
-    "gap_cut": [0.15, 0.20, 0.25, 0.30, 0.40],
+    "gap_cut": [0.10, 0.12, 0.15, 0.20, 0.25, 0.30, 0.40],
     "high_gap_tool": ["muscle:align", "mafft:--genafpair"],
     "trim_gap": [None, 0.15, 0.20, 0.25, 0.30, 0.40],
     "trim_strategy": ["-gappyout", "-automated1"],
-    "esm_gap": [None, 0.15, 0.25, 0.35],
+    "esm_gap": [None, 0.15, 0.25, 0.35, 0.45],
+    "hill_metric": ["hill_q1_avg", "hill_q2_avg"],
+    # hill_q1 on this data: min 1.04 / med 2.93 / max 6.08 -> cuts live below 7
+    "hill_cut": [None, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0],
+    "hill_tool": ["esm2:local", "muscle:align", "mafft:--auto", "mafft:--genafpair"],
 }
 START = {
     "default_tool": "mafft:--auto", "id_cut": 0.30,
     "low_id_tool": "muscle:align", "gap_cut": 0.15,
     "high_gap_tool": "muscle:align", "trim_gap": None,
     "trim_strategy": "-gappyout", "esm_gap": None,
+    "hill_metric": "hill_q1_avg", "hill_cut": None, "hill_tool": "esm2:local",
 }
 
 
@@ -297,8 +309,9 @@ def esm_band_stats(sweep, cases):
         for b in ("mafft:--auto", "muscle:align"):
             act, st = b.split(":", 1)
             post = sweep[c].get(("esm_post", "", act + ":" + st))
-            if post is not None:
-                bands[("esm_post", key)].append(post["sp"] - base["sp"])
+            own = sweep[c].get((act, st, None))
+            if post is not None and own is not None:
+                bands[("esm_post", key)].append(post["sp"] - own["sp"])
     out = {}
     for (kind, band), deltas in sorted(bands.items()):
         if len(deltas) < 2:

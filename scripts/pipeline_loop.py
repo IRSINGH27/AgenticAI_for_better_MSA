@@ -305,7 +305,8 @@ def run_pipeline(
 
         # P5 policy modes: bali = policy block into prompt (LLM decides),
         # learned = policy decides alone, heuristic = rules -> LLM (unchanged)
-        pol_state = {"tool": tool, "iteration": iteration, "esm_tried": esm_tried,
+        pol_state = {"tool": tool, "strategy": current_params.get("strategy"),
+                     "iteration": iteration, "esm_tried": esm_tried,
                      "trim_tried": trim_tried, "first_action_done": iteration > 1}
         if policy in ("bali", "learned"):
             try:

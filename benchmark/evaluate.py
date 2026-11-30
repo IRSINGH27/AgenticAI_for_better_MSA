@@ -112,9 +112,9 @@ def eval_case(dataset: str, case: str, max_steps: int, timeout: float,
     base_score = score(aln, ref_text)
     probe = probe_of(aln)
 
-    state = {"tool": "mafft", "iteration": 1, "esm_tried": False,
-             "trim_tried": []}
     kind = "mafft:--auto"
+    state = {"tool": "mafft", "strategy": "--auto", "iteration": 1,
+             "esm_tried": False, "trim_tried": []}
     decisions = []
     esm_unscored = False
     total_rt = rt0
@@ -143,10 +143,9 @@ def eval_case(dataset: str, case: str, max_steps: int, timeout: float,
                 break                        # no progress possible
             new_aln, rt, err = align_text(nxt, fasta_text, timeout)
             new_kind = nxt
-            if nxt.startswith("muscle"):
-                state["tool"] = "muscle"
-            elif nxt.startswith("mafft"):
-                state["tool"] = "mafft"
+            tool, _, strat = nxt.partition(":")
+            state["tool"] = tool
+            state["strategy"] = strat
         total_rt += rt or 0.0
         if err:
             decisions.append({"step": step, "action": "error",

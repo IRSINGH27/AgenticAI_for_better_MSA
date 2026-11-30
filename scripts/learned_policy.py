@@ -168,6 +168,10 @@ def policy_block(sequence_type: Optional[str] = None,
         f"id_cut={th.get('id_cut')} (below -> {th.get('low_id_tool')}) "
         f"gap_cut={th.get('gap_cut')} (above -> {th.get('high_gap_tool')}) "
         f"trim_gap>{th.get('trim_gap')} strategy={trim.get('strategy')}")
+    if th.get("hill_cut") is not None:
+        lines.append(
+            f"hill_cut: {th.get('hill_metric')} > {th.get('hill_cut')} "
+            f"-> {th.get('hill_tool')} (column diversity still high)")
     if esm.get("probe_band"):
         lines.append(f"esm probe band (delta-SP measured): gap in "
                      f"[{esm['probe_band'][0]}, {esm['probe_band'][1]}] -> try esm2")
@@ -226,6 +230,11 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
         want = th.get("low_id_tool", want)
     if gap > float(th.get("gap_cut", 0.15)):
         want = th.get("high_gap_tool", want)
+    hill_cut = th.get("hill_cut")
+    if hill_cut is not None:
+        hill = probe_metrics.get(th.get("hill_metric") or "hill_q1_avg")
+        if hill is not None and float(hill) > float(hill_cut):
+            want = th.get("hill_tool", want)
 
     # 2. learned prediction (tree / class table) — placement is override-mode
     tree_pick = (pred if pred and pred.get("action") in ("mafft", "muscle", "esm2")
@@ -259,9 +268,12 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
                     "reason": f"policy: esm band {band} covers gap={gap:.3f}",
                     "confidence": "medium"}
 
-    # 4. switch to the wanted tool whenever it differs (deterministic -> no ping-pong)
+    # 4. switch whenever tool OR strategy differs (deterministic -> no ping-pong)
     w_tool, _, w_strategy = want.partition(":")
-    if w_tool in ("mafft", "muscle", "esm2") and w_tool != tool:
+    cur_strategy = str(state.get("strategy") or "")
+    strategy_diff = bool(w_strategy) and bool(cur_strategy) \
+        and w_strategy != cur_strategy
+    if w_tool in ("mafft", "muscle", "esm2") and (w_tool != tool or strategy_diff):
         mode = {"mafft": "auto", "muscle": "align", "esm2": "local"}.get(w_tool, "auto")
         return {"action": "change_tool", "tool": w_tool, "msa_mode": mode,
                 "strategy": w_strategy or mode,

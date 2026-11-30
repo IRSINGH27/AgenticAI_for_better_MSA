@@ -18,8 +18,8 @@ FEATURE_KEYS = ["nseqs", "len_mean", "len_sd", "len_cv", "len_min", "len_max",
                 "m_hill_q1_avg", "m_alignment_length"]
 
 # metrics consumed from compute_extended_metrics() output
-PROBE_KEYS = ["gap_fraction", "identity", "conservation", "hill_q1_avg",
-              "alignment_length"]
+PROBE_KEYS = ["gap_fraction", "identity", "conservation", "hill_q0_avg",
+              "hill_q1_avg", "hill_q2_avg", "alignment_length"]
 
 
 def read_fasta(text: str) -> List[str]:

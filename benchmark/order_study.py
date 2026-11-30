@@ -119,6 +119,7 @@ def sim(case: str, mode: str, sweep: dict, feats: dict,
                 break
             kind = nxt
             state["tool"] = tool
+            state["strategy"] = strat
         cur_sp = row["sp"]
         probe["gap_fraction"] = row.get("gap_fraction")
         path.append(f"{step}:{kind}={cur_sp:.3f} ({dec.get('action')})")
