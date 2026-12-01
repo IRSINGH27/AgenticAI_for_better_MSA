@@ -116,7 +116,7 @@ straddles the boundary.
 | mafft | 10 | 0.670 | 0.443 | 1.7 |
 | muscle | 10 | 0.728 | 0.529 | 1.5 |
 | pipeline (previous version) | 8 | 0.145 | 0.034 | 133.1 |
-| **pipeline (learned policy)** | 10 | **0.728** | **0.529** | **23.2** |
+| **pipeline (learned policy, aligner-chooser)** | 10 | **0.728** | **0.529** | **9.9** |
 | pipeline (LLM + policy in prompt) | 8 | 0.515 | 0.290 | 172.0 |
 
 - The learned-policy pipeline matches the best fixed aligner (MUSCLE) in SP *and* TC,
@@ -145,14 +145,16 @@ fields for held-out cases.
 |---|---|---|---|---|
 | mafft | 40 | 0.736 | 0.539 | 1.3 |
 | muscle | 40 | 0.740 | 0.552 | 1.3 |
-| **pipeline (learned policy)** | 40 | **0.740** | **0.552** | 13.8 |
+| **pipeline (learned policy, aligner-chooser)** | 40 | **0.740** | **0.552** | **7.7** |
+| pipeline (previous LLM loop) | 28 | 0.651 | 0.443 | 204.0 |
 
 Two things follow. (1) **The scorer is right on a second dataset**: our MUSCLE lands
 on the published SABRE leaderboard (kalign2 0.740/0.565, mafft-linsi 0.734/0.542).
 (2) **The learned policy generalises but does not beat the best fixed aligner** — on
-SABRE it reproduces MUSCLE exactly, at ~10× the wall clock of running MUSCLE
-directly. The +0.0084 SP on BAliBASE is "beats the default", not "beats the best
-aligner"; the oracle (0.9141) shows the headroom the policy does not capture.
+SABRE it reproduces MUSCLE exactly, at ~6× the wall clock of running MUSCLE directly
+(7.7 s vs 1.3 s) and **26× faster than the previous LLM loop** (7.7 s vs 204 s).
+The +0.0084 SP on BAliBASE is "beats the default", not "beats the best aligner"; the
+oracle (0.9141) shows the headroom the policy does not capture.
 
 ---
 
