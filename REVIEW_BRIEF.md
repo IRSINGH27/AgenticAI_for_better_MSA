@@ -305,6 +305,29 @@ BAliBASE. Its metric layer (`agent_b/scripts/tree_eval.py`):
   dendrograms). The *statistic* is used as a score; significance comes from the
   noise floor + paired bootstrap CIs.
 
+## 5d. Agent B's pilot result (and what a reviewer should challenge)
+
+20 Open_Orthobench families, 40 records, everything tree-based:
+
+- the trimmers remove **66-72 %** of the columns; the generating topology's
+  likelihood drops with them (Δ lnL/site −11…−19); `trimal_automated1` and
+  `bmge_default` are significantly worse in split recovery (CI excludes 0),
+  `trimal_gappyout`/`esm_trim` are neutral there but negative in likelihood
+- the learned selection answers **`none` for 40/40 cases**
+- per-case oracle headroom: **+0.0194** split recovery
+
+Points to challenge: (1) the pilot covers the **ortholog** regime (identity
+0.13-0.82), not the BAliBASE/SABRE regime (~0.27-0.31) — the trimming verdict may
+not transfer; (2) the **per-site** log-likelihood is compared across alignments with
+different column counts, which is not strictly comparable (gap-only columns are
+treated differently by IQ-TREE) — the topology-based composite is the more robust
+signal; (3) the ESM trimmer removed **0 %** of the columns here (its rule is too
+conservative for this regime); (4) the outcome models for `none`, `esm_trim` and
+`trimal_gappyout` could not be fitted at all (uniform labels) — so the agent can only
+ever choose between `trimal_automated1` and `bmge_default`, both harmful on average;
+a reviewer should ask whether a different labelling threshold or a finer band
+structure would produce a usable signal.
+
 ## 6. Independent dataset: SABRE (SABMark v1.65-derived) — TEST ONLY
 
 The benchmark collection's `sabre` dataset is Edgar's compilation of **SABMark

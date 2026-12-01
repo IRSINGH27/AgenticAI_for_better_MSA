@@ -305,9 +305,17 @@ ARI, split recovery, and the fixed-topology log-likelihood (`iqtree2 -te`) as th
 baseline (both signals must agree; the band is the seed-to-seed noise floor; no
 Mantel p-value, which is invalid for trees).
 
-Phase 1 (tree-folder validation) and the real pilot wait for the tree folder
-(`trainingTrees/<family>/original_tree/*.nwk`); Phase 6 then trains the
-per-candidate models. Agent B's branch: `feat/agent-b-trimmer`.
+**Pilot result (tree-based, Open_Orthobench, 20 families / 40 records):** the
+trimmers remove 66-72 % of the columns and the generating topology's likelihood
+drops with them (Δ lnL/site −11…−19); `trimal_automated1` and `bmge_default` are
+significantly worse in split recovery (CI excludes 0), the other two are neutral
+there but negative in likelihood. The learned selection answers **`none` for 40/40
+cases** — the correct verdict, learned rather than hard-coded. Per-case oracle
+headroom: +0.0194 recovery.
+
+Phase 1 (tree validation) and the pilot are done; the trees come from
+Open_Orthobench (ortholog families, trees' own rates — the ortholog regime, not the
+BAliBASE/SABRE regime). Agent B's branch: `feat/agent-b-trimmer`.
 
 ## 11. Reproduce
 
