@@ -83,9 +83,8 @@ def split_action(kind: str):
     The strategy string (including the "|extra" part) is also the row key,
     so every parameter variant is a distinct action in the sweep.
     """
-    tool, _, rest = kind.partition(":")
-    strategy, _, extra = rest.partition("|")
-    return tool, strategy, extra.strip()
+    from extra_args import split_selection
+    return split_selection(kind)
 
 
 def align_text(kind: str, fasta_text: str, timeout: float) -> tuple:

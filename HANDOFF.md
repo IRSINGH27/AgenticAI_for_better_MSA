@@ -332,6 +332,14 @@ User FASTA File
       (dev: thresholds 0.8785 > agree 0.8768 > class 0.8707 > learned/tree 0.8642 →
        `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
 
+**Agent A (alignment design) is frozen** — the aligner-chooser contract is final
+(probe → select tool+parameters → run → accept; no refine/trim/ESM in this agent).
+The trimming decision moves to **Agent B**, whose brief is `nextAI.md`: it owns
+`knowledge/sim_trim_policy.json`, its own RAG store, and the tree-based evaluator
+(IQ-TREE/AliSim). The measured trim signal Agent B can start from is exported by
+this policy under `trim.candidates` (per base × strategy SP deltas) and `esm`
+(band tables); Agent B may re-derive its own from the sweep.
+
 Sprint leftovers:
 - [x] **Agent contract refactor (aligner-chooser)**: the learned agent now selects
       the best tool + parameters once and produces one alignment
