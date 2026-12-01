@@ -375,8 +375,13 @@ Sprint leftovers:
       bench measured the heuristic fallback.
 - [ ] ref30 test regression (-0.010 on test, +0.044 on dev): investigate
       without tuning on test (use dev only)
-- [ ] `mafft --retree 1` rows equal `--auto` (run_msa rejects "--retree 1") —
-      either fix runner or drop the action from training vocabulary
+- [x] `mafft --retree 1` rows equalled `--auto` — FIXED: `scripts/msa_runner.py`
+      now splits value-carrying strategies into two argv items instead of
+      silently falling back to `--auto` (the 310 stale rows were purged and
+      re-measured: SP 0.8070 vs --auto 0.8643, --globalpair 0.8547,
+      --localpair 0.8431, --genafpair 0.8287). The fake duplicate had also
+      made ref20's class-table margin read +0.000; it is now +0.007.
+      `--retree 1` was added to the coordinate-search grid.
 
 ### High Priority
 - [ ] Run batch builder on all 30,007 Pfam families

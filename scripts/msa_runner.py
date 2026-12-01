@@ -1,3 +1,4 @@
+import re
 import subprocess
 import tempfile
 import shutil
@@ -13,11 +14,23 @@ def run_msa(fasta_text: str, params: Optional[dict] = None) -> str:
 
     strategy = params.get("strategy", "--auto")
     valid_strategies = {"--auto", "--localpair", "--globalpair", "--genafpair", "--retree", "--fast"}
-    if strategy not in valid_strategies:
-        strategy = "--auto"
 
     extra_args_str = params.get("extra_args", "")
     extra_args = extra_args_str.split() if extra_args_str else []
+
+    # strategies that carry a value: "--retree 1", "--maxiterate 1000", ...
+    # MAFFT needs them as two argv items; an unknown/unsupported strategy
+    # silently became "--auto" before, which made the sweep's "--retree 1"
+    # rows identical to "--auto" (a fake action in the training vocabulary)
+    m = re.match(r"^(--[a-z]+)\s+(\S+)$", strategy or "")
+    if m:
+        flag, value = m.group(1), m.group(2)
+        if flag in valid_strategies:
+            strategy, extra_args = flag, [value] + extra_args
+        else:
+            strategy = "--auto"
+    elif strategy not in valid_strategies:
+        strategy = "--auto"
 
     if "--maxiterate" in extra_args:
         idx = extra_args.index("--maxiterate")

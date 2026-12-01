@@ -236,8 +236,13 @@ smaller, held-out dev fit is what ships. The flag
 
 - ref30 test regression (−0.010 on test while dev shows +0.044) — investigate using
   dev only, never the test split
-- `mafft --retree 1` rows are identical to `--auto` (`run_msa` rejects the flag) —
-  fix the runner or drop the action from the training vocabulary
+- ~~`mafft --retree 1` rows are identical to `--auto`~~ — fixed (`run_msa` now
+  parses value-carrying strategies; rows re-measured, SP 0.8070)
+- The other MAFFT strategies are **measured but rarely reachable**: on the held-out
+  test the runtime only ever ran `mafft:--auto` and `muscle:align`;
+  `--globalpair` / `--localpair` / `--genafpair` are reachable only via the class
+  table (`ref40` → `--globalpair`), the trees, the LLM prompt or the heuristic
+  refine cycle
 - ESM post-refinement could still be made to pay if the refinement objective were
   aligned with the metric (it currently optimises embedding cohesion, not SP)
 

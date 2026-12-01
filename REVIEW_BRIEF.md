@@ -106,37 +106,52 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
    the loop they will run in. Is the surrogate faithful? Which decisions does it miss?
    (`order_study.py:74` `sim()` does simulate the multi-step loop — so there are two
    different simulators in the repo; are they consistent?)
-2. **The policy is essentially "always MUSCLE".** On the held-out test it ends on
+2. **Which MAFFT strategies can ever run?** Measured on train+dev (n=310 each, after
+   the `--retree` fix): `--auto` 0.8643, `--globalpair` 0.8547, `--localpair` 0.8431,
+   `--genafpair` 0.8287, `--retree 1` 0.8070. The shipped thresholds only ever request
+   `mafft:--auto`; `--localpair` / `--globalpair` / `--genafpair` are reachable **only**
+   through the class table (`ref40` → `--globalpair`), the trees, the LLM prompt, or
+   the heuristic `refine` cycle. On the 76 held-out test cases the runtime executed
+   **only** `--auto` and `muscle:align` (10 × `change_tool` to mafft `--auto`,
+   144 × to muscle) — the other three never ran. Is that intended, or should the
+   policy be able to pick a MAFFT strategy (e.g. `--globalpair` for ref40-like cases)?
+3. **The `refine` action is a no-op under MUSCLE.** In the test run 109 of 119
+   `refine` decisions happened while the current tool was MUSCLE, and both
+   `scripts/pipeline_loop.py` (the refine branch only cycles MAFFT strategies) and
+   `benchmark/evaluate.py` (`decision_to_kind` returns `None` for a non-MAFFT current
+   kind) do nothing in that case. Either make `refine` meaningful for MUSCLE or stop
+   emitting it.
+4. **The policy is essentially "always MUSCLE".** On the held-out test it ends on
    `muscle:align` for 70/76 cases; on SABRE it is *byte-for-byte* the MUSCLE result.
    The +0.0084 SP over `mafft --auto` is therefore "beats the default", **not** "beats
    the best aligner". The oracle (0.9141) says headroom exists. What would make the
    policy actually beat MUSCLE — per-case trimming? the ESM refinement? the trees?
-3. **Mode comparison may be biased.** `order_study.py` compares `thresholds` vs
+5. **Mode comparison may be biased.** `order_study.py` compares `thresholds` vs
    `tree`/`class`/`agree` on the *dev* split, but the thresholds were **fit on dev**
    while the trees/class table were fit on **train**. So the thresholds' dev score is
    in-sample and the alternatives' is out-of-sample — the comparison is biased
    *against* the tree/class modes. Re-run the mode comparison with cross-fitting
    (e.g. fit each mode's parameters on train, score on dev) before trusting
    "thresholds wins" (currently 0.8785 vs 0.8714 / 0.8549 / 0.8770).
-4. **The shipped-policy choice was informed by the test split.** Two fit strategies
+6. **The shipped-policy choice was informed by the test split.** Two fit strategies
    were compared on the *test* set (dev-fit 0.9040 vs train+dev refit 0.9032) and the
    better one shipped. That is a (small, ~0.0008) adaptive use of the test set.
    Suggest a principled rule (e.g. always ship the dev-fit; or use nested CV) and
    check whether the difference is even outside noise — 76 cases × 1 SP unit is not
    precise.
-5. **Grid design was informed by the data.** The Hill grid was sized after looking at
+7. **Grid design was informed by the data.** The Hill grid was sized after looking at
    the observed `hill_q1` range (1.04–6.08) and the id/gap grids were widened after
    seeing dev results. The grid is a hyper-parameter of the search and was chosen with
    dev knowledge — acceptable, but it means dev is not perfectly "untouched".
-6. **Feature-vector duplication.** `scripts/feature_extract.py:113 feature_vector()` and
+8. **Feature-vector duplication.** `scripts/feature_extract.py:113 feature_vector()` and
    `benchmark/learn_policy.py:239 feature_vector()` build the same vector in two places;
    the tree JSON stores `constraints.feature_names`. Verify the three stay in sync
    (a mismatch silently degrades the trees).
-7. **Duplicated constants.** `MAFFT_STRATEGIES` exists in both `scripts/pipeline_loop.py:31`
+9. **Duplicated constants.** `MAFFT_STRATEGIES` exists in both `scripts/pipeline_loop.py:31`
    and `benchmark/evaluate.py:46`; the ESM-post gap threshold `ESM_POST_BAD_GAP = 0.12`
    in `pipeline_loop.py:39` is now overridden by the learned band in policy modes but
    still live in heuristic mode. Drift risk.
-8. **The ESM probe path is untested offline.** `policy_action` step 3 can return
+10. **The ESM probe path is untested offline.** `policy_action` step 3 can return
    `change_tool → esm2`, but `benchmark/evaluate.py:62 decision_to_kind()` returns
    `None` for esm2 (no GPU in the scoring loop) — so if a band ever appears, the
    offline harness silently scores it as "no action". The band is `None` today, so the
@@ -168,9 +183,16 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
   a **second, parallel** decision system (heuristic rules, also using Hill numbers).
   Should the learned policy subsume it entirely? Currently `heuristic` mode is the
   only user of it.
-- `benchmark/sweep.py` — the `--retree 1` action is **rejected by `run_msa`**, so those
-  310 rows are identical to `--auto` (a fake action in the vocabulary that also shows
-  up as "2nd best" in the class table). Fix the runner or drop the action.
+- ~~`benchmark/sweep.py` — the `--retree 1` action is rejected by `run_msa`~~ —
+  **FIXED**: `scripts/msa_runner.py` now splits value-carrying strategies
+  (`--retree 1`) into two argv items instead of silently falling back to `--auto`.
+  The 310 stale rows were purged and re-measured; `--retree 1` is now a genuinely
+  different alignment (mean SP 0.8070 vs `--auto` 0.8643, `--globalpair` 0.8547,
+  `--localpair` 0.8431, `--genafpair` 0.8287) and was added to the coordinate-search
+  grid. Side effect: the fake duplicate used to make `ref20`'s class-table margin
+  read +0.000 (a tie with `--auto`); with the real measurement the margin is +0.007.
+  Note: `valid_strategies` still contains a bare `--retree` and `--fast` that nothing
+  uses — dead options.
 - `benchmark/learn_policy.py:297` `esm_band_stats` — bands are computed on `train + dev`, but
   ESM coverage is uneven (esm2: 120/310 cases, esm_post: 162/310). Bands with small n
   could flip with more data; the `n >= 3` rule is arbitrary.
@@ -359,8 +381,9 @@ pointing at `knowledge/bali_policy.json` (see `benchmark/bench_runner.py:51`).
 ## 10. Known open items (from HANDOFF)
 
 - ref30 test regression (−0.010 on test, +0.044 on dev) — investigate on dev only.
-- `mafft --retree 1` rows are identical to `--auto` (`run_msa` rejects the flag) —
-  fix the runner or drop the action from the training vocabulary.
+- ~~`mafft --retree 1` rows are identical to `--auto`~~ — **fixed**
+  (`scripts/msa_runner.py` now parses value-carrying strategies; the 310 rows were
+  re-measured: SP 0.8070, genuinely distinct alignment, now in the search grid).
 - ESM post-refinement could still pay if its objective were metric-aligned (§9.4).
 - The mode comparison should be redone with cross-fitting (§2.3) before the
   `thresholds` default is treated as settled.

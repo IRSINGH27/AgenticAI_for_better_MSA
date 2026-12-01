@@ -179,11 +179,12 @@ def simulate(case, p, sweep, feats, has_esm):
 
 
 PARAM_GRID = {
-    "default_tool": ["mafft:--auto", "mafft:--localpair", "muscle:align"],
+    "default_tool": ["mafft:--auto", "mafft:--localpair", "mafft:--retree 1",
+                     "muscle:align"],
     "id_cut": [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.60],
     "low_id_tool": ["muscle:align", "mafft:--localpair"],
     "gap_cut": [0.10, 0.12, 0.15, 0.20, 0.25, 0.30, 0.40],
-    "high_gap_tool": ["muscle:align", "mafft:--genafpair"],
+    "high_gap_tool": ["muscle:align", "mafft:--genafpair", "mafft:--retree 1"],
     "trim_gap": [None, 0.15, 0.20, 0.25, 0.30, 0.40],
     "trim_strategy": ["-gappyout", "-automated1"],
     "esm_gap": [None, 0.15, 0.25, 0.35, 0.45],
