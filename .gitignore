@@ -80,3 +80,12 @@ trash/
 
 # Ollama models (download separately)
 # These are large and should be pulled on each machine
+
+# Agent B tree folder: local-only for now (tracking the trees comes later).
+# Keep the skeleton + README in git, keep the tree/derived data out.
+trainingTrees/*/original_tree/*
+trainingTrees/*/generated_tree/*
+trainingTrees/*/generated_msa/*
+trainingTrees/*/generated_seqs/
+!trainingTrees/*/*/.gitkeep
+*.afa

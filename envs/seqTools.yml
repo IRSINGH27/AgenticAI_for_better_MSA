@@ -1,9 +1,35 @@
+# Machine truth for the `seqTools` conda env.
+# Agent A's aligners + Agent B's tools all live here (one tool env).
+#
+#   conda env create -n seqTools -f envs/seqTools.yml
+#   conda run -n seqTools python -m pip install torch==2.15.0 \
+#       --index-url https://download.pytorch.org/whl/cu132
+#   conda run -n seqTools python -m pip install transformers==5.7.0 requests
+#
+# Verify after install:  conda run -n seqTools python agent_b/scripts/verify_tools.py
 name: seqTools
 channels:
   - bioconda
   - conda-forge
   - defaults
 dependencies:
-  - mafft
-  - muscle
-  - trimal
+  # ---- aligners (Agent A)
+  - mafft=7.526
+  - muscle=5.3
+  - trimal=1.5          # trimAl
+  # ---- trees & trimmers (Agent B)
+  - iqtree=2.4.0        # IQ-TREE 2 (AliSim inside); -fast + LG+G + -alrt
+  - bmge=1.12           # BMGE (Java; jar in <env>/share/bmge-*/BMGE.jar)
+  - openjdk=11          # JVM for BMGE
+  # ---- python (Agent B)
+  - python=3.11.18
+  - dendropy=5.1.3      # tree handling, bipartitions
+  - scikit-learn=1.9.1  # decision model
+  - biopython=1.88
+  - pyyaml=6.0.3
+  - pytest=9.2.0
+  - pip
+  - pip:
+      - torch==2.15.0            # CUDA 12.x (cu132); CPU fallback via MSA_ESM_DEVICE
+      - transformers==5.7.0      # ESM-2 (same version as the AI env)
+      - requests                 # Agent B's ollama client
