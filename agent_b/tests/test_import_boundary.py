@@ -90,6 +90,36 @@ def _code_strings(path):
     return out
 
 
+AGENT_A_RAG_FILES = ("esm_gap_stats", "esm_post_stats", "strategy_stats",
+                     "type_stats", "tfidf_index", "experiments.jsonl",
+                     "processed_families")
+
+
+def test_agent_a_rag_is_never_read():
+    """Agent B has its own RAG store; it must not touch Agent A's."""
+    offenders = []
+    for path in _agent_b_sources():
+        for lit in _code_strings(path):
+            for token in AGENT_A_RAG_FILES:
+                if token in lit:
+                    offenders.append(f"{path.name}: {lit!r}")
+    assert not offenders, \
+        f"Agent B must not read Agent A's RAG/KB files: {offenders}"
+    print("  ✓ Agent B never references Agent A's RAG/KB files")
+
+
+def test_agent_b_has_its_own_rag_store():
+    from agent_b.scripts import rag
+    assert rag.store_path().parent != config_path_of_agent_a_kb(), \
+        "Agent B's RAG store must live outside Agent A's knowledge dir"
+    print("  ✓ Agent B's RAG store is its own")
+
+
+def config_path_of_agent_a_kb():
+    from agent_b.scripts import config
+    return config.PROJECT_ROOT / "knowledge"
+
+
 def test_agent_a_policy_file_not_read():
     for path in _agent_b_sources():
         for lit in _code_strings(path):

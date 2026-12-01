@@ -5,12 +5,21 @@ Contract (from the brief):
   * input  : Agent A's untrimmed alignment + observable features only
   * output : one action; the output alignment is a column subset of the input
   * decide() takes NO tree argument and never imports the tree evaluator
-  * default is `none`; a trimmer fires only when the predicted gain beats a
-    margin that was tuned on dev
+  * default is `none`; a trimmer fires only when its P(better) beats the
+    threshold tuned on dev
+
+The decision is a *selection*: every candidate strategy is scored by its own
+model (predicting better / similar / worse), and the candidate with the best
+predicted outcome wins.  `none` is always a candidate, so "do not trim" is a
+first-class choice.  The RAG features and the LLM opinion are inputs to the
+models, never the decision itself.
 """
 import json
 
 from . import config, features as feat_mod, llm_client, rag
+
+CANDIDATES = ("none", "trimal_gappyout", "trimal_automated1", "bmge_default",
+              "esm_trim")
 
 
 def load_policy() -> dict:
@@ -36,14 +45,48 @@ def alignment_summary(alignment_text: str) -> str:
     return "\n".join(f"{k}: {f.get(k)}" for k in keys if k in f)
 
 
+def _load_models(policy: dict):
+    path = (policy.get("model") or {}).get("path")
+    if not path:
+        return None, 0.5
+    try:
+        import joblib
+        blob = joblib.load(path)
+        return blob.get("models"), float(blob.get("threshold", 0.5))
+    except Exception:  # noqa: BLE001
+        return None, 0.5
+
+
+def predict_outcomes(features: dict, models, threshold: float,
+                     use_rag: bool = True) -> dict:
+    """P(better) per candidate."""
+    from . import train
+    out = {}
+    for cand in CANDIDATES:
+        model = (models or {}).get(cand)
+        if model is None:
+            out[cand] = 0.0
+            continue
+        f = dict(features)
+        if use_rag:
+            f.update(rag.rag_features(f))
+        try:
+            probs = model.predict_proba([train.feature_vector(f, cand)])[0]
+            classes = list(model.classes_)
+            idx = classes.index(train.OUTCOME_INDEX["better"]) \
+                if train.OUTCOME_INDEX["better"] in classes else None
+            out[cand] = float(probs[idx]) if idx is not None else 0.0
+        except Exception:  # noqa: BLE001
+            out[cand] = 0.0
+    return out
+
+
 def decide(alignment_text: str, fasta_text: str = "",
            family: str | None = None, use_llm: bool = True,
            use_rag: bool = True) -> dict:
     """Choose an action for this alignment (no ground truth involved)."""
     policy = load_policy()
-    margin = float(policy.get("margin", config.DEFAULT_MARGIN))
     f = feat_mod.alignment_features(alignment_text)
-
     if family:
         f["family"] = family
     if use_rag:
@@ -53,39 +96,30 @@ def decide(alignment_text: str, fasta_text: str = "",
         f["llm_trim_helps"] = 1.0 if opinion.get("trim_helps") else 0.0
         f["llm_confidence"] = float(opinion.get("confidence", 0.0))
 
-    model_info = policy.get("model") or {}
-    predicted_gain = 0.0
-    if model_info.get("path"):
-        predicted_gain = _predict_gain(model_info, f)
-    else:
+    models, threshold = _load_models(policy)
+    if not models:
         # no trained model yet -> default is `none` (never trim blind)
         return {"action": config.DEFAULT_ACTION,
                 "reason": "no trained model yet -> none",
-                "predicted_gain": 0.0, "margin": margin,
+                "predicted_outcomes": {}, "threshold": threshold,
                 "features": f, "confidence": "low"}
 
-    if predicted_gain > margin:
-        action = policy.get("default_trim_action", config.TRIMAL_GAPPYOUT)
-        return {"action": action,
-                "reason": f"predicted gain {predicted_gain:.4f} > margin {margin:.4f}",
-                "predicted_gain": predicted_gain, "margin": margin,
-                "features": f, "confidence": "medium"}
-    return {"action": config.DEFAULT_ACTION,
-            "reason": f"predicted gain {predicted_gain:.4f} <= margin {margin:.4f}",
-            "predicted_gain": predicted_gain, "margin": margin,
-            "features": f, "confidence": "medium"}
-
-
-def _predict_gain(model_info: dict, features: dict) -> float:
-    """Predicted tree-quality gain of trimming (model trained in Phase 6)."""
-    try:
-        import joblib
-        model = joblib.load(model_info["path"])
-        names = model_info.get("feature_names") or []
-        x = [[float(features.get(n, 0.0)) for n in names]]
-        return float(model.predict(x)[0])
-    except Exception:  # noqa: BLE001
-        return 0.0
+    outcomes = predict_outcomes(f, models, threshold, use_rag=use_rag)
+    ranked = sorted(outcomes.items(), key=lambda kv: -kv[1])
+    best, best_p = ranked[0]
+    runner_up = ranked[1][0] if len(ranked) > 1 else None
+    if best == config.DEFAULT_ACTION or best_p <= threshold:
+        return {"action": config.DEFAULT_ACTION,
+                "reason": (f"no candidate beats the threshold "
+                           f"(best {best} P(better)={best_p:.2f} "
+                           f"<= {threshold:.2f})"),
+                "predicted_outcomes": {k: round(v, 4) for k, v in outcomes.items()},
+                "threshold": threshold, "features": f, "confidence": "medium"}
+    return {"action": best,
+            "reason": (f"selected {best} (P(better)={best_p:.2f} > "
+                       f"{threshold:.2f}; runner-up {runner_up})"),
+            "predicted_outcomes": {k: round(v, 4) for k, v in outcomes.items()},
+            "threshold": threshold, "features": f, "confidence": "medium"}
 
 
 def apply_action(action: str, alignment_text: str, fasta_text: str = "") -> str:
