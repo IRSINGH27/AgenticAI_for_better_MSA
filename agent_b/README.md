@@ -103,7 +103,42 @@ plus paired bootstrap CIs across datasets.
 writes `generated_tree/`, `generated_msa/`, `generated_seqs/` per family. Data is
 local-only for now; Phase 1 records a SHA256 per tree so runs stay traceable.
 
-## 6. Phases
+## 6. Pipeline status: proven end-to-end (on a synthetic tree)
+
+The whole chain was dry-run on a synthetic 10-taxon tree before any real tree
+arrived:
+
+```
+AliSim (LG, seed 42) → generated_seqs/ → Agent A aligns (pipeline_case.py
+--policy learned) → generated_msa/agentA_*.afa → every candidate trimmed
+→ IQ-TREE per candidate → scored against the generating tree → labels →
+agent_b/rag_store/trim_observations.jsonl → per-candidate models → threshold
+→ decision → Phase 6 report
+```
+
+Labels produced by that run (1 family × 1 replicate):
+
+| candidate | label | why |
+|---|---|---|
+| `none` | similar | baseline |
+| `trimal_gappyout` | **worse** | removes ~88 % of the columns; the likelihood of the generating topology drops sharply (ΔlnL/site ≈ −35) |
+| `trimal_automated1` | **worse** | same story, slightly gentler |
+| `bmge_default` | similar | keeps the topology (recovery 1.0) and the signal (ΔlnL/site ≈ −2.7) |
+| `esm_trim` | similar | conservative (column deletion only) |
+
+That is the behaviour the metric set is meant to catch: **the aggressive trimmers
+remove the informative columns**, and the fixed-topology likelihood sees it even
+when the inferred topology is unchanged.
+
+Bugs this dry run caught (all fixed): DendroPy 5 dropped
+`preorder_node_edges()` / `Tree.newick`; the label generator trimmed the
+simulated MSA instead of **Agent A's** alignment; the split was a flat flag
+instead of family-level; a duplicate `--length` CLI flag.
+
+The dry-run records are **not** kept — the RAG store is regenerated from the
+real trees.
+
+## 7. Phases
 
 | phase | state |
 |---|---|
@@ -115,14 +150,14 @@ local-only for now; Phase 1 records a SHA256 per tree so runs stay traceable.
 | 5 ESM trimmer | **done** + validated on real data (`reports/phase5_esm_trimmer.md`); the *learned* importance is Phase 6 |
 | 6 train + report | waits for the trees |
 
-## 7. Memory policy (4 GB GPU)
+## 8. Memory policy (4 GB GPU)
 
 - Agent A is finished → its `llama3` stays unloaded (`ollama stop llama3`)
 - Agent B's `qwen3.5:4b` is called with `keep_alive: 0` → released right after
   each call, so the GPU is free for ESM-2 in between (`scripts/memory.py`)
 - ESM falls back to CPU when the GPU is busy (`MSA_ESM_DEVICE=cpu`)
 
-## 8. Rules the tests enforce
+## 9. Rules the tests enforce
 
 - every trimmer returns a **column subset** (no residue moves, no realignment)
 - Agent B imports **no** Agent A decision module and never reads

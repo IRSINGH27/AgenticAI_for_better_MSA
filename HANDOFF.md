@@ -389,6 +389,18 @@ User FASTA File
 - **Decision = selection**: every candidate strategy is scored by its own model
   (P(better)); the best candidate wins above the dev-tuned threshold; `none` is
   always a candidate; without a trained model the answer is always `none`.
+- **Pipeline proven end-to-end on a synthetic tree** (before any real tree
+  arrives): simulate -> **Agent A aligns the simulated sequences**
+  (`pipeline_case.py --policy learned`: deterministic, no LLM, still using Agent
+  A's BAliBASE-learned policy) -> every candidate trimmed -> IQ-TREE per
+  candidate -> scored against the generating tree -> labels -> Agent B's RAG
+  store. Labels from that run: `none` similar, `trimal_gappyout` **worse**
+  (removes ~88 % of the columns; the generating topology's likelihood drops by
+  ~35 lnL/site), `trimal_automated1` worse, `bmge_default` similar,
+  `esm_trim` similar. The dry-run records were deleted (the store is
+  regenerated from the real trees). It also caught three real bugs (DendroPy 5
+  `preorder_node_edges`/`Tree.newick`, Agent A missing from the loop, a flat
+  split flag instead of family-level splits) — all fixed in `9b61df1`.
 - **Key finding (Phase 5, real data)**: on BAliBASE, 80-98 % of the gap-rich
   columns of an alignment ARE the core columns of the reference — so *every*
   gap-based trimmer (trimAl, BMGE, ours) preferentially deletes the family's
