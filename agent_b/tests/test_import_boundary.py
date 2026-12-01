@@ -14,7 +14,11 @@ PROJECT_ROOT = AGENT_B_DIR.parent
 FORBIDDEN_MODULES = ("learned_policy", "pipeline_loop", "ai_controller",
                      "llm_core", "rag_retrieve", "knowledge_builder",
                      "build_knowledge")
-ALLOWED_DIRECT = ("protein_embeddings", "extended_metrics", "feature_extract")
+# the brief: "Read REVIEW_BRIEF.md, HANDOFF.md, benchmark/sp_tc.py and
+# benchmark/dataset_roles.py first and reuse their conventions" -> sp_tc is an
+# explicitly shared utility (the SP/TC scorer), not a decision module.
+ALLOWED_DIRECT = ("protein_embeddings", "extended_metrics", "feature_extract",
+                   "sp_tc")
 
 
 def _agent_b_sources():
@@ -40,8 +44,7 @@ def test_only_allowlisted_direct_imports():
         for m in re.finditer(r"^\s*from\s+(?:scripts\.)?([a-z_]+)\s+import",
                              path.read_text(), re.M):
             mod = m.group(1)
-            if mod in ("protein_embeddings", "extended_metrics",
-                       "feature_extract"):
+            if mod in ALLOWED_DIRECT:
                 continue
             if mod in ("os", "sys", "json", "math", "re", "random", "pathlib",
                        "tempfile", "subprocess", "requests", "collections",

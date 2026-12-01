@@ -339,10 +339,10 @@ User FASTA File
 | 0 | repo inspection, Agent A discovery, tool verification | **done** (`agent_b/reports/phase0_plan.md`) |
 | 1 | tree-folder validation (stop & ask if <10 independent families) | **waiting** — the tree folder has not been provided yet |
 | 2 | `agent_b/` skeleton + the gating tests (column subset, import boundary, do-nothing, split leakage) | **done** (`agent_b/reports/phase2_report.md`, 16 passed / 1 skipped) |
-| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor, pilot | waits for the trees |
-| 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | waits |
-| 5 | ESM trimmer (learned importance, column deletion only) | waits |
-| 6 | train (with/without RAG), margin tuned on dev, test once, end-to-end report | waits |
+| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **machinery done + dry-run validated** (`agent_b/reports/phase3_dryrun.md`); the real pilot waits for the trees |
+| 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
+| 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); the learned importance model is Phase 6 |
+| 6 | train (with/without RAG), margin tuned on dev, test once, end-to-end report | waits for the trees |
 
 - **Env**: everything in the `seqTools` conda env (`agent_b/env/agentb_env.yml`):
   iqtree 2.4.0, bmge 1.12 (+JRE), trimal, dendropy 5.1.3, scikit-learn 1.9.1,
@@ -361,6 +361,13 @@ User FASTA File
 - **Separation rules**: `scripts/` = Agent A (frozen), `agent_b/` = Agent B; the
   import-boundary test forbids Agent B from importing Agent A's decision layer or
   reading `knowledge/bali_policy.json`
+- **Key finding (Phase 5, real data)**: on BAliBASE, 80-98 % of the gap-rich
+  columns of an alignment ARE the core columns of the reference — so *every*
+  gap-based trimmer (trimAl, BMGE, ours) preferentially deletes the family's
+  core blocks. That is the mechanism behind Agent A's negative trim deltas
+  (SP −0.008…−0.036 per band) and it predicts trimming will not help tree
+  accuracy on this data. A trimmer can only win by learning *which* gap-rich
+  columns are safe to drop (Phase 6)
 
 **Agent A (alignment design) is frozen** — the aligner-chooser contract is final
 (probe → select tool+parameters → run → accept; no refine/trim/ESM in this agent).
