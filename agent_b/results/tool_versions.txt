@@ -1,0 +1,48 @@
+# Agent B tool versions
+# generated: 2026-12-01T10:36:08
+# tool env: seqTools
+
+[mafft]
+  version : v7.526 (2024/Apr/26)
+  path    : /home/user/miniforge3/envs/seqTools/bin/mafft
+  test    : align 5 lines -> OK
+
+[muscle]
+  version : muscle 5.3.linux64 []
+  path    : /home/user/miniforge3/envs/seqTools/bin/muscle
+
+[trimal]
+  version : trimAl v1.5.rev1 build[2025-11-25]
+  path    : /home/user/miniforge3/envs/seqTools/bin/trimal
+  test    : gappyout -> OK
+
+[iqtree2]
+  version : IQ-TREE multicore version 2.4.0 for Linux x86 64-bit built Feb 12 2025
+  path    : /home/user/miniforge3/envs/seqTools/bin/iqtree2
+  test    : LG+G -fast -alrt -> tree OK (rc=0)
+
+[bmge]
+  version : mandatory parameters: -i 'infile' -t 'type'
+  path    : /home/user/miniforge3/envs/seqTools/bin/bmge
+  test    : trim 11->6 cols, column subset: True
+
+[java]
+  version : openjdk version "11.0.27" 2025-04-15
+  path    : /home/user/miniforge3/envs/seqTools/bin/java
+  test    : openjdk version "11.0.27" 2025-04-15 -> OK
+
+[dendropy]
+  version : (python module)
+  test    : FAIL AttributeError: 'Tree' object has no attribute 'split_at_internal_edges'
+
+[scikit-learn]
+  version : (python module)
+  test    : gbr fit -> 1.70 OK
+
+[torch]
+  version : (python module)
+  test    : torch 2.15.0+cu132 on cuda -> 4.0 OK
+
+[pytest]
+  version : (python module)
+  test    : pytest 9.2.0 -> OK

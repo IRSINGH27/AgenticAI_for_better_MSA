@@ -288,7 +288,16 @@ smaller, held-out dev fit is what ships. The flag
 
 ---
 
-## 10. Reproduce
+## 10. Agent B (trimming) — next agent
+
+Agent A is frozen. Trimming + ESM refinement live in a separate package
+(`agent_b/`), its own conda env (all tools in `seqTools`), its own LLM
+(`qwen3.5:4b`, `keep_alive: 0`) and its own RAG store
+(`agent_b/rag_store/`). Phase 0 (tool verification, flag pinning) and Phase 2
+(skeleton + gating tests: column subset, import boundary, do-nothing, split
+leakage) are done — see `agent_b/reports/`. Phase 1 waits for the tree folder.
+
+## 11. Reproduce
 
 ```bash
 python benchmark/split.py --dataset bali3

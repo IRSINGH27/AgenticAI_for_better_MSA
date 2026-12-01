@@ -332,6 +332,36 @@ User FASTA File
       (dev: thresholds 0.8785 > agree 0.8768 > class 0.8707 > learned/tree 0.8642 →
        `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
 
+### Agent B (trimming) — separate package, separate env, separate store
+
+| phase | work | state |
+|---|---|---|
+| 0 | repo inspection, Agent A discovery, tool verification | **done** (`agent_b/reports/phase0_plan.md`) |
+| 1 | tree-folder validation (stop & ask if <10 independent families) | **waiting** — the tree folder has not been provided yet |
+| 2 | `agent_b/` skeleton + the gating tests (column subset, import boundary, do-nothing, split leakage) | **done** (`agent_b/reports/phase2_report.md`, 16 passed / 1 skipped) |
+| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor, pilot | waits for the trees |
+| 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | waits |
+| 5 | ESM trimmer (learned importance, column deletion only) | waits |
+| 6 | train (with/without RAG), margin tuned on dev, test once, end-to-end report | waits |
+
+- **Env**: everything in the `seqTools` conda env (`agent_b/env/agentb_env.yml`):
+  iqtree 2.4.0, bmge 1.12 (+JRE), trimal, dendropy 5.1.3, scikit-learn 1.9.1,
+  biopython, pytest, torch 2.15.0+cu132, transformers 5.7.0, requests
+- **LLM**: Agent B's own client (`agent_b/scripts/llm_client.py`), model
+  `qwen3.5:4b`, own 5-action JSON schema, `keep_alive: 0` so the 4 GB GPU stays
+  free for ESM-2 between calls
+- **RAG**: Agent B's own store `agent_b/rag_store/trim_observations.jsonl`,
+  train families only, leave-one-family-out during training
+- **Memory policy** (`agent_b/scripts/memory.py`): a finished agent's model is
+  unloaded — Agent A's `llama3` stays stopped while Agent B works
+- **Flag findings** (why we verify instead of guessing): IQ-TREE refuses `-B`
+  together with `-fast` (so the fast search runs without UFBoot, supports from
+  SH-aLRT); BMGE needs `-i/-t/-of` and rejects `--version`; DendroPy 5 uses
+  `update_bipartitions()`; IQ-TREE needs equal-length sequences
+- **Separation rules**: `scripts/` = Agent A (frozen), `agent_b/` = Agent B; the
+  import-boundary test forbids Agent B from importing Agent A's decision layer or
+  reading `knowledge/bali_policy.json`
+
 **Agent A (alignment design) is frozen** — the aligner-chooser contract is final
 (probe → select tool+parameters → run → accept; no refine/trim/ESM in this agent).
 The trimming decision moves to **Agent B**, whose brief is `nextAI.md`: it owns

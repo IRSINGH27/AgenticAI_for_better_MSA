@@ -1,0 +1,29 @@
+{
+ "version": 1,
+ "owner": "agent_b",
+ "note": "Agent B's own policy file (simulated-trim decision). Agent A's knowledge/bali_policy.json must never be read by Agent B.",
+ "created": "2026-12-01",
+ "actions": [
+  "none",
+  "trimal_gappyout",
+  "trimal_automated1",
+  "bmge_default",
+  "esm_trim"
+ ],
+ "default_action": "none",
+ "default_trim_action": "trimal_gappyout",
+ "margin": 0.0,
+ "margin_note": "predicted gain must beat this margin; tuned on dev in Phase 6",
+ "model": null,
+ "use_llm_feature": true,
+ "llm_model": "qwen3.5:4b",
+ "rag": {
+  "store": "agent_b/rag_store/trim_observations.jsonl",
+  "splits": [
+   "train"
+  ],
+  "leave_one_family_out": true
+ },
+ "phase": "2 (skeleton + tests; no trained model yet -> the decision is always 'none')",
+ "tracked_snapshot": "agent_b/policies/sim_trim_policy.json"
+}

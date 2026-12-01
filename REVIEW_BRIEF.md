@@ -6,6 +6,10 @@ paths, line numbers and commands are given so each claim can be checked, not tak
 on faith.
 
 **Repo:** `/home/user/AI` — branch `feat/balibase-learned-policy`
+**Agent A is frozen** (aligner-chooser: select tool + parameters, one alignment).
+Trimming and ESM refinement moved to **Agent B** (`agent_b/`, own env/store/LLM —
+see the README section and `agent_b/reports/`). Review Agent A here; Agent B's
+brief is `nextAI.md`.
 **Read also:** `SPRINT_SUMMARY.md` (the sprint's own summary), `README.md`,
 `HANDOFF.md`, `report.txt` (benchmark report), `old.report` (previous version of it)
 
@@ -267,6 +271,17 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
 Reproduce: `python benchmark/cv_policy.py --folds 5 --esm`
 
 ---
+
+## 5b. What Agent B inherits from Agent A
+
+- `knowledge/bali_policy.json` → `trim.candidates` (measured trim SP deltas per
+  base × strategy) and `esm` (band tables): the trimmer's training signal, so
+  Agent B does not have to re-run the sweep
+- `benchmark/dataset_roles.py` (`TEST_ONLY_DATASETS = {"sabre"}`) and
+  `scripts/test_pipeline.py::test_test_only_datasets_never_leak_into_learning`:
+  the guard + regression-test pattern Agent B copies for its own test families
+- `benchmark/sp_tc.py`: the reference SP/TC implementation (Agent B does not need
+  it — it scores trees, not alignments)
 
 ## 6. Independent dataset: SABRE (SABMark v1.65-derived) — TEST ONLY
 

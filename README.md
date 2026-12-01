@@ -280,6 +280,39 @@ python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
   trimming never pays — the policy is deliberately conservative
 
 
+## Agent B — trimming decision (separate agent, separate env)
+
+Agent A (this repo's `scripts/` + `knowledge/bali_policy.json`) is **frozen**: it is an
+aligner-chooser that selects the best tool + parameters and produces one alignment
+(probe → select → run → accept). Trimming and ESM refinement moved to **Agent B**,
+which lives in its own package and its own environment.
+
+| | Agent A (frozen) | Agent B |
+|---|---|---|
+| package | `scripts/`, `knowledge/bali_policy.json` | `agent_b/`, `knowledge/sim_trim_policy.json` |
+| decision | tool + parameters for one alignment | `none` / `trimal_gappyout` / `trimal_automated1` / `bmge_default` / `esm_trim` |
+| env | AI env (ESM) + `seqTools` (aligners) | `seqTools` (all tools: IQ-TREE 2, BMGE, trimAl, DendroPy, scikit-learn, torch/transformers) |
+| LLM | ollama `llama3` (bali mode) | ollama `qwen3.5:4b`, own client, `keep_alive: 0` (unloads after each call) |
+| RAG | `knowledge/*.toon.gz` + TF-IDF | `agent_b/rag_store/trim_observations.jsonl` (train families only) |
+| import rule | — | may import only `protein_embeddings` / `extended_metrics` / `feature_extract`; **never** Agent A's decision layer, never Agent A's policy file (enforced by `agent_b/tests/test_import_boundary.py`) |
+
+```bash
+# Agent B tool verification (writes agent_b/results/tool_versions.txt)
+conda run -n seqTools python agent_b/scripts/verify_tools.py
+
+# Agent B tests (column-subset, import boundary, do-nothing, split leakage)
+conda run -n seqTools python -m pytest agent_b/tests -q
+
+# Agent A (unchanged, frozen)
+python benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
+python run_pipeline.py --policy learned <input.fasta>
+```
+
+Status: Phase 0 (tools verified, flags pinned) and Phase 2 (skeleton + gating
+tests) are done — see `agent_b/reports/`. Phase 1 (tree-folder validation) waits
+for the tree folder; Phases 3-6 (evaluator, trimmer wrappers, ESM trimmer,
+training) follow it.
+
 ## Knowledge Base Builder
 
 The `build_knowledge.py` script safely processes Pfam families to populate the knowledge base:
