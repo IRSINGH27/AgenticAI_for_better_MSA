@@ -19,10 +19,38 @@ from .trees import edges_of as _edges, to_newick
 
 
 def scale_tree(tree, factor: float):
-    """Scale all branch lengths by `factor` (dendropy)."""
+    """Scale all branch lengths by `factor` (dendropy).
+
+    With the trees' own rates (factor = 1.0, the default) nothing changes —
+    the pilot keeps the source trees' divergence, as decided.
+    """
     for edge in _edges(tree):
         edge.length = (edge.length or 0.0) * factor
     return tree
+
+
+def mean_pairwise_distance(tree) -> float:
+    """Approximate mean pairwise path length of a tree (substitutions/site)."""
+    edges = list(_edges(tree))
+    tips = [n for n in tree.leaf_node_iter()]
+    if not tips or not edges:
+        return 0.0
+    total = sum((e.length or 0.0) for e in edges)
+    mean_root = total / len(tips)
+    return 2 * mean_root          # two root-to-tip paths
+
+
+def tree_difficulty(tree) -> dict:
+    """How divergent is this family (as-is, no rescaling)?
+
+    The expected identity follows from the tree's own branch lengths under a
+    Poisson model:  identity ~ exp(-mean pairwise distance).  Used to keep
+    degenerate families (essentially unrelated sequences) out of the pilot and
+    to document the regime the pilot covers.
+    """
+    d = mean_pairwise_distance(tree)
+    return {"mean_pairwise_distance": round(d, 4),
+            "expected_identity": round(math.exp(-d), 4) if d else 0.0}
 
 
 def subsample_tips(tree, n_tips: int, seed: int = config.SEED):
@@ -72,10 +100,22 @@ def alisim_command(tree_file: str, out_alignment: str, length: int,
 
 def simulate_alignment(tree_newick: str, length: int = 500,
                        indel_rate: float = 0.1, seed: int = config.SEED,
-                       workdir: str | None = None) -> str:
-    """Simulate one alignment; return its fasta text ("" on failure)."""
+                       workdir: str | None = None, scale: float = 1.0) -> str:
+    """Simulate one alignment; return its fasta text ("" on failure).
+
+    `scale` multiplies the tree's branch lengths (1.0 = the tree's own rates,
+    which is what the pilot uses).
+    """
     tmp = tempfile.mkdtemp(prefix="alisim_", dir=workdir)
     tree_file = pathlib.Path(tmp) / "tree.nwk"
+    if scale != 1.0:
+        try:
+            import dendropy
+            t = dendropy.Tree.get_from_string(tree_newick, schema="newick")
+            scale_tree(t, scale)
+            tree_newick = to_newick(t)
+        except Exception:  # noqa: BLE001
+            pass
     tree_file.write_text(tree_newick)
     # AliSim treats the argument as a PREFIX and appends the format
     # extension itself ("sim" -> "sim.fa"), so pass it without one.

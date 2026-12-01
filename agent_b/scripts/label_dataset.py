@@ -134,6 +134,7 @@ def main() -> int:
         return 0
 
     split_of = splits.assign([f["family"] for f in fams])
+    difficulty = {}
     print(f"families: {len(fams)} | replicates: {args.replicates} | "
           f"candidates: {len(CANDIDATES)}")
     print("family splits: " + ", ".join(
@@ -149,9 +150,11 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             print(f"  {fam}: cannot parse tree ({e}) -> skipped")
             continue
-        scaled = simulate.scale_tree(t, 1.0)
-        scaled_newick = trees.to_newick(scaled)
-        trees.write_scaled_tree(fam, scaled_newick)
+        # the tree's OWN rates (no calibration): the pilot keeps the source
+        # divergence, and the difficulty is recorded for the report
+        scaled_newick = trees.to_newick(t)
+        trees.write_reference_tree(fam, scaled_newick)
+        difficulty[fam] = simulate.tree_difficulty(t)
         for rep in range(args.replicates):
             if args.dry_run:
                 print(f"  {fam} rep{rep}: would simulate + score "
@@ -166,6 +169,7 @@ def main() -> int:
                 continue
             rec["split"] = (split_of[fam] if args.split == "auto"
                              else args.split)
+            rec["difficulty"] = difficulty.get(fam, {})
             rag.add_observation(rec)
             n_written += 1
             labs = [r["label"] for r in rec["results"]]

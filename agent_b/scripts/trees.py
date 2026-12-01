@@ -116,12 +116,13 @@ def ensure_skeleton(family: str) -> pathlib.Path:
     return fam
 
 
-def scaled_tree_path(family: str) -> pathlib.Path:
-    return trees_root() / family / "generated_tree" / "scaled.nwk"
+def reference_tree_path(family: str) -> pathlib.Path:
+    """The tree actually used for the simulation (unscaled: the tree's own rates)."""
+    return trees_root() / family / "generated_tree" / "reference.nwk"
 
 
-def write_scaled_tree(family: str, newick: str) -> pathlib.Path:
+def write_reference_tree(family: str, newick: str) -> pathlib.Path:
     ensure_skeleton(family)
-    p = scaled_tree_path(family)
+    p = reference_tree_path(family)
     p.write_text(newick)
     return p

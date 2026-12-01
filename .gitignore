@@ -92,3 +92,7 @@ trainingTrees/*/generated_seqs/
 
 # Agent B RAG store: regenerable training records (not committed)
 agent_b/rag_store/*.jsonl
+
+# Agent B: upstream dataset (Open_Orthobench) stays local
+agent_b/data/
+trainingTrees/*/original_seqs/*
