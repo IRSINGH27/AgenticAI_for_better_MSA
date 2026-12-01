@@ -481,6 +481,38 @@ flowchart LR
 
 ---
 
+## Diagram 9 — Agent B: trimming decision (tree-based, no BAliBASE)
+
+```mermaid
+flowchart TD
+    A["Agent A: untrimmed alignment<br/>(probe → select tool+params → run)"] --> B
+    subgraph B["Agent B — trimming agent (own package, own env, own RAG)"]
+        B1["observable features<br/>gap profile · conservation · run structure"]
+        B2["RAG features<br/>past trim outcomes (own store,<br/>leave-one-family-out)"]
+        B3["LLM feature<br/>qwen3.5:4b opinion (keep_alive=0)"]
+        B4["per-candidate outcome models<br/>P(better | features)"]
+        B5{"argmax over candidates<br/>P(better) > threshold?"}
+        B6["action = none"]
+        B7["action = trimal_gappyout | trimal_automated1<br/>bmge_default | esm_trim"]
+        B1 --> B4
+        B2 --> B4
+        B3 --> B4
+        B4 --> B5
+        B5 -- no --> B6
+        B5 -- yes --> B7
+    end
+    B7 --> C["trimmed alignment<br/>(column subset only)"]
+    C --> D["IQ-TREE 2: LG+G -fast -alrt 1000"]
+    D --> E["score vs the generating tree"]
+    E --> E1["nRF · d_mantel (1-r, patristic)<br/>composite = sqrt(nRF·d_mantel)<br/>ARI · split_recovery"]
+    E --> E2["PRIMARY: ΔlnL/site of the generating topology<br/>(iqtree2 -te) vs the none baseline"]
+    E1 --> F["label: better | similar | worse<br/>(both signals must agree;<br/>band = seed noise floor)"]
+    E2 --> F
+    F --> G["training labels → agent_b/rag_store<br/>→ per-candidate models → dev threshold"]
+    G -.-> B4
+    N["note: Agent B never reads BAliBASE,<br/>Agent A's policy file or Agent A's RAG"] -.-> B
+```
+
 ## Cross-cutting cycles
 
 | # | Cycle | Where |
@@ -506,5 +538,6 @@ flowchart LR
 | E Knowledge | `rag_store.py`, `rag_retrieve.py`, `rag_context.py`, `rag_advanced.py`, `knowledge_base.py`, `tfidf_sparse.py` |
 | F Batch | `build.sh`, `restartBuild.sh`, `scripts/build_knowledge.py` |
 | G Reporting | `dashboard.py`, `visualization.py`, `logger.py` |
+| 9 Agent B (trimming) | `agent_b/scripts/{decide,tree_eval,trimmers,esm_trimmer,label_dataset,train}.py`, `agent_b/scripts/trees.py` |
 
 Related: [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) — good/bad thresholds (Hill, Shannon, gap).

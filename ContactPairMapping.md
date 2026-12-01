@@ -105,3 +105,25 @@
 ---
 
 Related: [FlowChart.md](FlowChart.md) (system map, Diagram B/C/D), [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) (metric thresholds).
+
+---
+
+## Related work in this repo: the ESM trimmer
+
+Agent B's ESM trimmer (`agent_b/scripts/esm_trimmer.py`) already uses ESM-2
+per-residue conservation as its *importance* signal and deletes columns that are
+mostly gaps, unimportant, and not adjacent to an important column. Its
+"contact space" is currently only a **sequence-adjacency proxy**, because a
+single sequence gives no inter-residue contacts — exactly the gap this document
+describes.
+
+Two open hooks for a future version:
+
+- the **importance combination** (currently a provisional 0.5 × ESM entropy +
+  0.5 × alignment agreement) is learned in Phase 6 from *tree* outcomes; a
+  contact-map feature could join it
+- the "not near a high-importance column in contact space" rule becomes a real
+  contact-space rule once contact maps are available
+
+Related: `agent_b/reports/phase5_esm_trimmer.md` (the trimmer and its real-data
+validation).

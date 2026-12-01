@@ -359,8 +359,36 @@ User FASTA File
   SH-aLRT); BMGE needs `-i/-t/-of` and rejects `--version`; DendroPy 5 uses
   `update_bipartitions()`; IQ-TREE needs equal-length sequences
 - **Separation rules**: `scripts/` = Agent A (frozen), `agent_b/` = Agent B; the
-  import-boundary test forbids Agent B from importing Agent A's decision layer or
-  reading `knowledge/bali_policy.json`
+  import-boundary test forbids Agent B from importing Agent A's decision layer,
+  reading `knowledge/bali_policy.json`, or touching Agent A's RAG files
+  (`knowledge/*.toon.gz`, `tfidf_index.npz`, `experiments.jsonl.gz`). Agent B's own
+  store: `agent_b/rag_store/trim_observations.jsonl` (train families only,
+  leave-one-family-out queries).
+- **Branch & tags**: Agent B lives on `feat/agent-b-trimmer` (to be merged into
+  `feat/balibase-learned-policy` later); `agent-a-frozen` = the Agent A freeze
+  point, `agent-b-scaffold` = the Agent B scaffold; backups
+  `backups/knowledge_20261201_1302/` (Agent A's 160MB learning base, gzip -t +
+  SHA256 manifest) and `backups/agentb_20261201_1302/` (Agent B's artefacts).
+- **Trees**: `trainingTrees/<family>/{original_tree,generated_tree,generated_msa,
+  generated_seqs}` (Newick). Data is local-only for now (not tracked in git);
+  Phase 1 records a SHA256 per tree. `phase1_validate.py` stops and asks if there
+  are fewer than ~10 independent families.
+- **Metric set (Phase 3, tree-based)**: `nRF` (RF/(n-3)), `d_mantel` (1 - r over the
+  trees' patristic distance matrices, branch lengths as inferred), `composite`
+  **sqrt(nRF x d_mantel)** (0 = best, geometric mean as requested) + `composite_strict`
+  (max; 0 only if both are 0 — the labels use it, because a geometric mean is 0 when
+  either factor is 0), `ARI`, `split_recovery`, and **dlnl_site** (lnL of the
+  generating topology under the alignment vs the `none` baseline, per site,
+  `iqtree2 -te`) as the **primary** signal: the two trees come from different
+  alignments, so tree-distance metrics alone conflate "fewer sites" with "worse
+  tree". Labels (better/similar/worse) are baseline-relative and need **both**
+  signals to agree; the band is the seed-to-seed noise floor; epsilon tuned on dev
+  (default 0.002). **No Mantel p-value**: the permutation test is invalid for trees
+  (Guillot & Rousset 2013; Lapointe & Legendre 1995) — significance comes from the
+  noise floor + paired bootstrap CIs.
+- **Decision = selection**: every candidate strategy is scored by its own model
+  (P(better)); the best candidate wins above the dev-tuned threshold; `none` is
+  always a candidate; without a trained model the answer is always `none`.
 - **Key finding (Phase 5, real data)**: on BAliBASE, 80-98 % of the gap-rich
   columns of an alignment ARE the core columns of the reference — so *every*
   gap-based trimmer (trimAl, BMGE, ours) preferentially deletes the family's

@@ -196,6 +196,11 @@ AI/
 | [benchmark/README.md](benchmark/README.md) | **BAliBASE benchmark harness** — SP/TC scoring, baselines, Optuna tuning, learned-policy plan |
 | [HANDOFF.md](HANDOFF.md) | Complete project handoff / architecture reference |
 | [FutureUpdates.md](FutureUpdates.md) | Roadmap |
+| [SPRINT_SUMMARY.md](SPRINT_SUMMARY.md) | **Agent A sprint summary** — what was learned, the held-out numbers, the overfitting audit |
+| [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | **Review brief** — architecture, invariants, known flaws and open questions for a reviewer |
+| [agent_b/README.md](agent_b/README.md) | **Agent B** — the trimming agent: contract, metrics, env, phases, rules |
+| [nextAI.md](nextAI.md) | Agent B's brief + implementation status |
+| [agent_b/reports/](agent_b/reports/) | Agent B phase reports (tools, skeleton, metrics, ESM trimmer) |
 
 ## Development
 
@@ -308,10 +313,28 @@ python benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
 python run_pipeline.py --policy learned <input.fasta>
 ```
 
-Status: Phase 0 (tools verified, flags pinned) and Phase 2 (skeleton + gating
-tests) are done — see `agent_b/reports/`. Phase 1 (tree-folder validation) waits
-for the tree folder; Phases 3-6 (evaluator, trimmer wrappers, ESM trimmer,
-training) follow it.
+**How Agent B judges a decision (trees only, no BAliBASE):** sequences are
+simulated on real trees, Agent A aligns them, and every candidate trimming
+strategy is scored by what happens to the *inferred tree*:
+
+| component | meaning | direction |
+|---|---|---|
+| `nRF` | RF distance / (n−3) | 0 = same topology |
+| `d_mantel` | 1 − r, r = Pearson correlation of the two trees' patristic distance matrices (branch lengths as inferred) | 0 = same distances |
+| `composite` | **sqrt(nRF × d_mantel)** | **0 = perfect (best)** |
+| `ARI` | chance-corrected bipartition overlap | 1 = identical |
+| `split_recovery` | fraction of the reference's splits recovered | 1 = identical |
+| `dlnl_site` | lnL(generating topology \| alignment) per site vs the `none` baseline (`iqtree2 -te`) | **positive = signal preserved (primary)** |
+
+Decisions are labelled *better / similar / worse* against the `none` baseline
+(ε tuned on dev; both signals must agree for *better*), and the **Mantel
+permutation test is deliberately not used** — it is invalid for tree comparison
+(Guillot & Rousset 2013). See `agent_b/README.md`.
+
+Status: Phases 0, 2, 4, 5 are done and Phase 3's metric layer is implemented
+and tested — see `agent_b/reports/`. Phase 1 (tree-folder validation) and the
+real pilot wait for the tree folder (`trainingTrees/<family>/original_tree/*.nwk`),
+then Phase 6 trains the per-candidate models.
 
 ## Knowledge Base Builder
 

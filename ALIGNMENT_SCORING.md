@@ -372,3 +372,35 @@ BAD:    gap > 0.15                         → never accept; refine or gentle tr
 
 TRIM:   only gentle strategies (-gappyout / -automated1) — never strip all indels
 ```
+
+---
+
+## Tree-level scoring (Agent B)
+
+Alignment-level scores (gap fraction, Shannon conservation, Hill q0/q1/q2) judge
+an alignment on its own terms. Agent B — the trimming agent — instead asks a
+**tree-level** question: *does the inferred tree get worse, or stay the same?*
+It never uses BAliBASE for this; the reference is the **generating tree** of a
+simulated alignment.
+
+| metric | definition | direction |
+|---|---|---|
+| `nRF` | Robinson–Foulds distance / (n−3) (unrooted binary trees) | 0 = same topology |
+| `d_mantel` | 1 − r, r = Pearson correlation between the two trees' **patristic** distance matrices (branch lengths as inferred) | 0 = same distances |
+| `composite` | **sqrt(nRF × d_mantel)** — geometric mean | **0 = perfect (best)** |
+| `composite_strict` | max(nRF, d_mantel) | 0 only if both are 0 |
+| `ARI` | chance-corrected overlap of the bipartition sets | 1 = identical |
+| `split_recovery` | fraction of the reference's splits recovered | 1 = identical |
+| `dlnl_site` | lnL(generating topology \| alignment) − lnL(… \| none), per site (`iqtree2 -te`) | **positive = signal preserved (primary)** |
+
+- **The primary signal is the likelihood, not the distance.** The trimmed and
+  untrimmed trees come from *different* alignments, so distance metrics mix
+  "fewer sites" with "worse tree"; scoring the same (generating) topology under
+  both alignments isolates the signal that was lost.
+- **"Similar" is measured, not assumed**: the same alignment re-run with ≥3
+  seeds gives the empirical noise floor, and a difference below it is a tie.
+- **The Mantel permutation test is not used** (invalid for tree comparison:
+  Guillot & Rousset 2013; Lapointe & Legendre 1995) — the Mantel *statistic* is
+  used as a score component only.
+
+See `agent_b/README.md` and `agent_b/reports/phase3_metrics.md`.

@@ -45,6 +45,40 @@
 - **Learned ESM threshold hygiene**: bands with lo < 0.10 ignored (prevents thr=0 spam); watch `esm_gap_stats.toon.gz` as KB grows
 - **Indel preservation**: only gentle trims allowed — if gap still collapses to 0 without a trim, inspect ESM star-aligner gap handling
 
+### Done (December 2026): BAliBASE supervised policy learning → Agent A, frozen
+
+The sprint is complete: the learned policy shipped as an **aligner-chooser**
+(select the best tool + parameters, produce one alignment; no refine, no trim,
+no ESM), was measured on the held-out test split (SP 0.9040 vs 0.8956 for fixed
+`mafft --auto`; oracle 0.9141 → regret 0.0102), audited for overfitting
+(5-fold CV of the threshold selection: gap +0.0001; no test case in the
+supervision data), and documented in `SPRINT_SUMMARY.md` / `REVIEW_BRIEF.md`.
+Agent A is frozen (tag `agent-a-frozen`); trimming and ESM refinement moved to
+Agent B.
+
+### In progress (December 2026): Agent B — the trimming agent (branch `feat/agent-b-trimmer`)
+
+Done: Phase 0 (tools verified, flags pinned), Phase 2 (skeleton + gating tests),
+Phase 3's metric layer (nRF, the Mantel statistic as a distance, the composite
+`sqrt(nRF x d_mantel)`, ARI, split recovery, and the fixed-topology
+log-likelihood as the primary signal), Phase 4 (trimmer wrappers), Phase 5 (ESM
+trimmer + real-data validation).
+
+Next, in order:
+1. **the tree folder** — `trainingTrees/<family>/original_tree/*.nwk` (Newick);
+   Phase 1 validates it and stops to ask if there are fewer than ~10 independent
+   families
+2. **Phase 3 pilot** — simulate on the scaled trees, score every candidate, and
+   report the headroom (oracle vs `none` vs each fixed trimmer) plus the noise
+   floor; if `none` is the oracle in most regimes, say so and stop
+3. **Phase 6** — train the per-candidate outcome models (with and without RAG),
+   tune ε and the decision threshold on dev, test once, and produce the
+   end-to-end report
+4. open decisions: catalogue breadth (5 coarse actions now; parameter variants
+   only if the coarse ones show promise), whether to run Agent A with an empty
+   KB as an ablation (Agent A currently runs as shipped, with its
+   BAliBASE-learned policy)
+
 ### In progress (November 2026): BAliBASE supervised policy learning
 **What:** Learn *every* decision parameter (when to switch tool, which MAFFT strategy, ESM probe band/threshold, trim trigger/strategy, accept thresholds, esm_post, iteration budget) from BAliBASE **SP/TC ground truth** instead of gap/Hill heuristics, and classify alignments into BAliBASE reference classes (ref11 equidistant … ref50 repeats) from runtime features.
 **Two learning channels:**

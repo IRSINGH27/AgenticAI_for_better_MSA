@@ -1,0 +1,132 @@
+# Agent B — trimming decision (separate agent, separate env, separate RAG)
+
+Agent A (`scripts/`, `knowledge/bali_policy.json`) is **frozen**: it is an
+aligner-chooser that selects the best tool + parameters and produces one
+alignment (probe → select → run → accept). Agent B decides **whether and how to
+trim** that alignment — and it never touches BAliBASE.
+
+> **Why no BAliBASE?** Agent B is trained and judged on **trees**: sequences are
+> simulated on real trees, and every trimming decision is scored by what happens
+> to the *inferred tree*. The BAliBASE-derived knowledge stays on Agent A's side
+> (Agent A runs as shipped, with its learned policy); Agent B reads none of it.
+
+---
+
+## 1. What it does
+
+| | |
+|---|---|
+| **Input** | Agent A's untrimmed alignment + observable features only (gap profile, conservation, run structure) |
+| **Output** | one of `none`, `trimal_gappyout`, `trimal_automated1`, `bmge_default`, `esm_trim` — the result is always a **column subset** of the input |
+| **Never** | sees the true tree, the true alignment, SP/TC, or Agent A's RAG/KB files |
+| **Default** | `none`; a trimmer fires only when its P(better) beats the dev-tuned threshold |
+
+The decision is a **selection**: every candidate strategy is scored by its own
+model (predicting *better / similar / worse*), and the best candidate wins.
+`none` is always a candidate, so "do not trim" is a first-class choice.
+
+## 2. Layout
+
+```
+agent_b/
+  scripts/
+    config.py         paths, seeds, action set
+    env.py            tool resolution (everything runs in the seqTools env)
+    agent_a_shared.py the ONLY bridge to Agent A (utilities only)
+    memory.py         unload a finished agent's model (GPU/RAM hygiene)
+    features.py       observable-only alignment features
+    trimmers.py       trimAl / BMGE / ESM wrappers (column subset guaranteed)
+    esm_trimmer.py    ESM-2 column importance -> column deletion
+    decide.py         the selection (no tree argument, no tree_eval import)
+    llm_client.py     Agent B's own ollama client (qwen3.5:4b, keep_alive=0)
+    rag.py            Agent B's own store (JSONL), leave-one-family-out queries
+    tree_eval.py      the metric layer (nRF, Mantel statistic, composite, lnL)
+    simulate.py       AliSim + tree scaling/subsampling
+    trees.py          reading/validating trainingTrees/
+    phase1_validate.py Phase 1 report (family count, tips, branch lengths)
+    label_dataset.py  Phase 3/4 label generation (trees -> candidates -> labels)
+    train.py          per-candidate outcome models + threshold tuning
+    verify_tools.py   tool verification -> results/tool_versions.txt
+  tests/              column subset, import boundary, do-nothing, split
+                      leakage, metrics, decision
+  reports/            phase0_plan, phase2_report, phase3_dryrun,
+                      phase3_metrics, phase5_esm_trimmer, phase1_trees
+  results/            tool_versions.txt
+  env/                pointer to envs/seqTools.yml + Agent-B runtime notes
+  policies/           tracked snapshot of knowledge/sim_trim_policy.json
+trainingTrees/         the real trees (one folder per family)
+```
+
+## 3. Environment — one env for everything
+
+All tools live in the **`seqTools`** conda env (Agent A's aligners *and* Agent B's
+tools): `envs/seqTools.yml` is the machine truth, `agent_b/env/agentb_env.yml`
+points at it and carries the runtime notes.
+
+```bash
+conda env create -n seqTools -f envs/seqTools.yml
+conda run -n seqTools python -m pip install torch==2.15.0 \
+    --index-url https://download.pytorch.org/whl/cu132
+conda run -n seqTools python -m pip install transformers==5.7.0 requests
+
+conda run -n seqTools python agent_b/scripts/verify_tools.py   # versions + tiny tests
+conda run -n seqTools python -m pytest agent_b/tests -q         # the gating tests
+```
+
+## 4. The metric set
+
+| component | definition | direction |
+|---|---|---|
+| `nRF` | Robinson–Foulds distance / (n−3) | 0 = same topology |
+| `d_mantel` | 1 − r, r = Pearson correlation of the two trees' **patristic** distance matrices (inferred branch lengths kept) | 0 = same distances |
+| `composite` | **sqrt(nRF × d_mantel)** — geometric mean | 0 = perfect (best) |
+| `composite_strict` | max(nRF, d_mantel) | 0 only if **both** are 0 |
+| `ARI` | chance-corrected bipartition overlap | 1 = identical |
+| `split_recovery` | fraction of the reference's splits recovered | 1 = identical |
+| `dlnl_site` | lnL(generating topology \| alignment) − lnL(… \| none), per site (`iqtree2 -te`) | **positive = signal preserved** (primary) |
+
+**Labelling** (relative to the `none` baseline; both signals must agree for
+*better*; the band is the seed-to-seed noise floor):
+
+- **better** — ΔlnL/site > +ε **and** Δcomposite < −band
+- **worse** — either signal says the trim hurt
+- **similar** — everything else (ε tuned on dev, default 0.002)
+
+**No Mantel p-value is ever computed**: the Mantel permutation test is invalid
+for tree comparison (Guillot & Rousset 2013; too conservative for dendrograms —
+Lapointe & Legendre 1995). Significance comes from the empirical noise floor
+plus paired bootstrap CIs across datasets.
+
+## 5. The tree folder
+
+`trainingTrees/<family>/original_tree/<family>.nwk` (Newick). The loader also
+writes `generated_tree/`, `generated_msa/`, `generated_seqs/` per family. Data is
+local-only for now; Phase 1 records a SHA256 per tree so runs stay traceable.
+
+## 6. Phases
+
+| phase | state |
+|---|---|
+| 0 tools + plan | **done** (`reports/phase0_plan.md`) |
+| 1 tree validation | **ready** — run `python agent_b/scripts/phase1_validate.py` once the trees are in (stops and asks if <10 independent families) |
+| 2 skeleton + gating tests | **done** (`reports/phase2_report.md`) |
+| 3 evaluator + labels | metric layer **done** (`reports/phase3_metrics.md`); the real pilot waits for the trees |
+| 4 trimmer wrappers | **done** (trimAl ×2, BMGE, ESM) |
+| 5 ESM trimmer | **done** + validated on real data (`reports/phase5_esm_trimmer.md`); the *learned* importance is Phase 6 |
+| 6 train + report | waits for the trees |
+
+## 7. Memory policy (4 GB GPU)
+
+- Agent A is finished → its `llama3` stays unloaded (`ollama stop llama3`)
+- Agent B's `qwen3.5:4b` is called with `keep_alive: 0` → released right after
+  each call, so the GPU is free for ESM-2 in between (`scripts/memory.py`)
+- ESM falls back to CPU when the GPU is busy (`MSA_ESM_DEVICE=cpu`)
+
+## 8. Rules the tests enforce
+
+- every trimmer returns a **column subset** (no residue moves, no realignment)
+- Agent B imports **no** Agent A decision module and never reads
+  `knowledge/bali_policy.json` or Agent A's RAG files
+- `decide()` has **no tree argument** and never imports the tree evaluator
+- `none` is the identity, and the answer without a trained model is `none`
+- no family appears in two splits; `sabre` stays test-only

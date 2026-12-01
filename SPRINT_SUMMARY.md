@@ -293,9 +293,21 @@ smaller, held-out dev fit is what ships. The flag
 Agent A is frozen. Trimming + ESM refinement live in a separate package
 (`agent_b/`), its own conda env (all tools in `seqTools`), its own LLM
 (`qwen3.5:4b`, `keep_alive: 0`) and its own RAG store
-(`agent_b/rag_store/`). Phase 0 (tool verification, flag pinning) and Phase 2
-(skeleton + gating tests: column subset, import boundary, do-nothing, split
-leakage) are done — see `agent_b/reports/`. Phase 1 waits for the tree folder.
+(`agent_b/rag_store/`). Phases 0, 2, 4, 5 are done and Phase 3's metric layer is
+implemented and tested — see `agent_b/reports/`.
+
+**Agent B judges decisions on trees, never on BAliBASE:** simulated alignments on
+real trees, then the candidate trimming strategies are scored by the resulting
+tree — `nRF`, the Mantel *statistic* as a distance (`1 - r`, patristic distances
+with the inferred branch lengths), the composite `sqrt(nRF x d_mantel)` (0 = best),
+ARI, split recovery, and the fixed-topology log-likelihood (`iqtree2 -te`) as the
+**primary** signal, with better/similar/worse labels relative to the `none`
+baseline (both signals must agree; the band is the seed-to-seed noise floor; no
+Mantel p-value, which is invalid for trees).
+
+Phase 1 (tree-folder validation) and the real pilot wait for the tree folder
+(`trainingTrees/<family>/original_tree/*.nwk`); Phase 6 then trains the
+per-candidate models. Agent B's branch: `feat/agent-b-trimmer`.
 
 ## 11. Reproduce
 

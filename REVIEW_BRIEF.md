@@ -283,6 +283,28 @@ Reproduce: `python benchmark/cv_policy.py --folds 5 --esm`
 - `benchmark/sp_tc.py`: the reference SP/TC implementation (Agent B does not need
   it — it scores trees, not alignments)
 
+## 5c. Agent B's metric set (tree-based, and the Mantel caveat)
+
+Agent B (the trimming agent) is judged **only on trees** — it never touches
+BAliBASE. Its metric layer (`agent_b/scripts/tree_eval.py`):
+
+- `nRF` = RF/(n-3); `d_mantel` = 1 - r over the two trees' **patristic**
+  distance matrices (inferred branch lengths kept); `composite` =
+  **sqrt(nRF x d_mantel)** (0 = best, geometric mean) plus `composite_strict`
+  = max(...) because a geometric mean is 0 when either factor is 0
+- `ARI`, `split_recovery`
+- **primary signal**: `dlnl_site` = lnL(generating topology | alignment) per site
+  vs the `none` baseline, from `iqtree2 -s aln -m LG+G -te ref_tree` — the two
+  trees come from *different* alignments, so tree-distance metrics alone
+  conflate "fewer sites" with "worse tree"
+- labels (better/similar/worse) are baseline-relative and need **both** signals
+  to agree for *better*; the band is the seed-to-seed noise floor
+- **no Mantel p-value**: the permutation test is invalid for tree comparison
+  (Guillot & Rousset 2013 — type-I error breaks down with phylogenetic
+  autocorrelation; Lapointe & Legendre 1995 — too conservative for
+  dendrograms). The *statistic* is used as a score; significance comes from the
+  noise floor + paired bootstrap CIs.
+
 ## 6. Independent dataset: SABRE (SABMark v1.65-derived) — TEST ONLY
 
 The benchmark collection's `sabre` dataset is Edgar's compilation of **SABMark

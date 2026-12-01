@@ -1,5 +1,52 @@
 # Agent B: trimming decision for the MSA pipeline
 
+> **Status — 2026-12-01 (spec + implementation status)**
+>
+> The brief is unchanged in intent; where the work has since refined it, the
+> refinement is listed here so the spec and the code stay in sync.
+>
+> **Implemented**
+> - Phases 0, 2, 4, 5 — see `agent_b/reports/` (phase0_plan, phase2_report,
+>   phase3_dryrun, phase3_metrics, phase5_esm_trimmer)
+> - the metric layer (`agent_b/scripts/tree_eval.py`): normalized RF, the
+>   Mantel **statistic** as a distance (`1 - r`, patristic distances with the
+>   inferred branch lengths), the composite `sqrt(nRF × d_mantel)` (0 = best),
+>   a strict variant, ARI, split recovery, and the fixed-topology
+>   log-likelihood (`iqtree2 -te`) as the **primary** signal
+> - the decision is a **selection** over the candidate strategies (per-candidate
+>   P(better) models), `none` always being a candidate
+> - the tree pipeline: `trainingTrees/<family>/{original_tree,generated_tree,
+>   generated_msa,generated_seqs}` + loader + Phase 1 validation
+>
+> **Superseded by the owner's instructions**
+> - *"judge this trimmer on real data only: BAliBASE core-block membership"* →
+>   Agent B **must not interact with BAliBASE**; the ESM trimmer is now judged
+>   on tree outcomes only (the earlier BAliBASE observation — that gap-rich
+>   columns *are* the core columns — is kept in Agent A's documentation and in
+>   `agent_b/reports/phase5_esm_trimmer.md`, but it is not Agent B's evidence)
+> - the "Mantel test" wording → the Mantel **statistic** is used as a score; no
+>   Mantel p-value is computed (its permutation test is invalid for trees:
+>   Guillot & Rousset 2013; Lapointe & Legendre 1995)
+> - *"Run frozen Agent A"* → Agent A runs **as shipped** (it keeps its
+>   BAliBASE-learned policy); Agent B's own RAG store is separate and never
+>   reads Agent A's
+>
+> **Decisions taken**
+> - catalogue: the **5 coarse actions** (`none`, `trimal_gappyout`,
+>   `trimal_automated1`, `bmge_default`, `esm_trim`); parameter variants only
+>   if the coarse ones show promise
+> - composite = geometric mean, `0` = best; the *strict* max variant is used
+>   for the labels (a geometric mean is 0 when either factor is 0)
+> - labelling: **both** signals must agree for "better"; ε (ΔlnL/site tolerance)
+>   tuned on dev, default 0.002
+> - two separate backups (`backups/knowledge_<ts>/`, `backups/agentb_<ts>/`),
+>   trees are **not tracked in git** for now
+> - Agent B lives on its own branch `feat/agent-b-trimmer` (to be merged into
+>   `feat/balibase-learned-policy` later)
+>
+> **Blocking input**: the real trees (Newick, one folder per family) — Phase 1
+> stops and asks if there are fewer than ~10 independent families.
+
 ## Goal
 Agent A (alignment design) is finished and frozen. Do not modify it. Build Agent B, which decides only whether and how to trim the alignment Agent A produces. Test whether trimming helps tree accuracy, using simulated alignments on real trees.
 
