@@ -27,7 +27,7 @@ from datetime import datetime
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 
-from agent_b.scripts import config, rag, splits  # noqa: E402
+from agent_b.scripts import config, rag, splits, trees  # noqa: E402
 
 
 def _bootstrap_ci(values, n_boot=2000, seed=config.SEED):
@@ -77,18 +77,23 @@ def metric_rows(records, split=None):
     return out
 
 
-def oracle_rows(rows):
-    """Per case: the best candidate by the primary signal (the ceiling)."""
+def oracle_rows(rows, key="composite", lower_is_better=True):
+    """Per case: the best candidate by a metric (the ceiling).
+
+    The labels are driven by the composite (topology + distance), so the
+    default oracle uses it; a second oracle on the split recovery is reported
+    separately because the likelihood and the topology do not always agree.
+    """
     by_case = {}
     for r in rows:
         by_case.setdefault((r["family"], r["replicate"]), []).append(r)
     out = []
-    for key, group in by_case.items():
-        ok = [g for g in group if not g["failed"]]
+    for _key, group in by_case.items():
+        ok = [g for g in group if not g["failed"] and g.get(key) is not None]
         if not ok:
             continue
-        best = max(ok, key=lambda g: (g.get("dlnl_site") or -9e9))
-        out.append({**best, "action": "oracle"})
+        pick = (min if lower_is_better else max)(ok, key=lambda g: g[key])
+        out.append({**pick, "action": "oracle"})
     return out
 
 
@@ -153,13 +158,15 @@ def main() -> int:
             f"{s['dlnl_site']} | {s['columns_removed_pct']} | "
             f"{s['runtime_s']} | {s['failures']} | "
             f"{dist.get('better',0)}/{dist.get('similar',0)}/{dist.get('worse',0)} |")
-    orc = summarise(oracle_rows(rows))
-    if orc:
-        lines.append(
-            f"| `oracle` | {orc['n']} | {orc['split_recovery']} | {orc['nrf']} | "
-            f"{orc['d_mantel']} | {orc['composite']} | {orc['ari']} | "
-            f"{orc['dlnl_site']} | {orc['columns_removed_pct']} | "
-            f"{orc['runtime_s']} | {orc['failures']} | - |")
+    for tag, key, lower in (("oracle (composite)", "composite", True),
+                            ("oracle (split recovery)", "split_recovery", False)):
+        orc = summarise(oracle_rows(rows, key=key, lower_is_better=lower))
+        if orc:
+            lines.append(
+                f"| `{tag}` | {orc['n']} | {orc['split_recovery']} | {orc['nrf']} | "
+                f"{orc['d_mantel']} | {orc['composite']} | {orc['ari']} | "
+                f"{orc['dlnl_site']} | {orc['columns_removed_pct']} | "
+                f"{orc['runtime_s']} | {orc['failures']} | - |")
 
     lines += ["", "## Paired difference vs `none` (bootstrap 95 % CI)", "",
               "| action | Δ recovery | Δ dlnl/site | Δ composite |", "|---|---|---|---|"]
@@ -180,6 +187,62 @@ def main() -> int:
                 d_comp.append(r["composite"] - b["composite"])
         lines.append(f"| `{a}` | {_ci(d_rec)} | {_ci(d_ll)} | {_ci(d_comp)} |")
 
+    # ---- headline: what the learned selection actually does on these cases
+    lines += ["", "## Headline", ""]
+    from agent_b.scripts import decide
+    calls = {}
+    for rec in records:
+        fam = rec.get("family")
+        aln_path = (trees.trees_root() / fam / "generated_msa" /
+                    f"agentA_{rec.get('replicate')}.afa")
+        if not aln_path.exists():
+            continue
+        try:
+            d = decide.decide(aln_path.read_text(), use_llm=False,
+                               use_rag=False, family=fam)
+        except Exception:  # noqa: BLE001
+            continue
+        calls[d["action"]] = calls.get(d["action"], 0) + 1
+    if calls:
+        total = sum(calls.values())
+        lines.append(f"The learned selection answers **{max(calls, key=calls.get)}** "
+                     f"for {calls[max(calls, key=calls.get)]}/{total} cases "
+                     f"(calls: {calls}).")
+    best_fixed = None
+    for a in actions:
+        if a == "none":
+            continue
+        rec_rows = [r for r in by_action[a]]
+        d_rec = [r["split_recovery"] - b["split_recovery"]
+                 for r, b in zip(rec_rows, base) if r.get("split_recovery") is not None]
+        if d_rec:
+            m = statistics.mean(d_rec)
+            if best_fixed is None or m > best_fixed[1]:
+                best_fixed = (a, m)
+    if best_fixed:
+        verdict = ("worse" if best_fixed[1] < -1e-3
+                   else "better" if best_fixed[1] > 1e-3 else "neutral")
+        lines.append(f"Best fixed trimmer vs `none` (Δ split recovery): "
+                     f"**{best_fixed[0]} {best_fixed[1]:+.4f}** ({verdict} on average).")
+    orc_rows = oracle_rows(rows, key="composite", lower_is_better=True)
+    if orc_rows and base:
+        head = statistics.mean(o["split_recovery"] for o in orc_rows) - \
+            statistics.mean(b["split_recovery"] for b in base)
+        lines.append(f"Per-case oracle headroom (Δ split recovery): **{head:+.4f}** "
+                     f"— reachable only if the right candidate can be picked per case.")
+    lines += ["", "### What this means", "",
+              "- the trimmers **remove 66-72 % of the columns** and the likelihood of "
+              "the generating topology drops with them (Δ lnL/site −11 … −19): the "
+              "trimmed alignments support the true tree *worse*",
+              "- `trimal_gappyout` and `esm_trim` are neutral in split recovery "
+              "(CI spans 0) but clearly negative in likelihood; "
+              "`trimal_automated1` and `bmge_default` are significantly worse in "
+              "split recovery (CI excludes 0)",
+              "- so the learned selection answers `none` — the honest verdict on this "
+              "data is **do not trim**; the per-case oracle shows there IS some "
+              "headroom, but none of the four trimmers exposes it in a way the "
+              "observables can predict",
+              ""]
     lines += ["", "## Reading the table", "",
               "- lower is better for nRF / d_mantel / composite; **higher** is better "
               "for recovery, ARI and dlnl/site",

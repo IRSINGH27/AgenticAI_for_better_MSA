@@ -52,7 +52,7 @@ def _restore_policy():
 
 
 def test_without_a_model_the_answer_is_none():
-    _write_policy(models_blob=None)
+    _write_policy(models_blob=None)          # explicit policy file, no model
     d = decide.decide(ALN, use_llm=False, use_rag=False)
     assert d["action"] == "none", d
     assert "no trained model" in d["reason"], d

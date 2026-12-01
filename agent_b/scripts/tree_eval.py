@@ -104,7 +104,9 @@ def loglik_fixed_topology(alignment_text: str, reference_newick: str,
         return {"loglik": None, "loglik_per_site": None, "n_sites": 0,
                 "failed": True}
     ll = float(matches[-1])
-    n_sites = len(alignment_text.splitlines()[1]) if alignment_text else 0
+    # NOTE: alignments may be wrapped over several lines -> the site count is
+    # the LENGTH OF THE RECORD, not the length of its first line
+    n_sites = alignment_length(alignment_text)
     return {"loglik": round(ll, 4),
             "loglik_per_site": round(ll / n_sites, 8) if n_sites else None,
             "n_sites": n_sites, "failed": False}
@@ -328,6 +330,13 @@ def noise_floor(alignment_text: str, ref_newick: str, seeds=(1, 2, 3),
     return out
 
 
+def alignment_length(alignment_text: str) -> int:
+    """Number of columns of an alignment (handles wrapped FASTA)."""
+    from .features import parse_alignment
+    _headers, rows = parse_alignment(alignment_text)
+    return len(rows[0]) if rows else 0
+
+
 def score_action(alignment_text: str, ref_newick: str, action: str,
                  fasta_text: str = "", seed: int = config.SEED,
                  threads: int = 8, epsilon: float = 0.002,
@@ -346,8 +355,8 @@ def score_action(alignment_text: str, ref_newick: str, action: str,
         "nrf": 1.0, "mantel_r": 0.0, "d_mantel": 1.0, "composite": 1.0,
         "composite_strict": 1.0, "ari": 0.0, "split_recovery": 0.0}
     ll = loglik_fixed_topology(trimmed, ref_newick, threads=threads)
-    n_cols_in = len(alignment_text.splitlines()[1]) if alignment_text else 0
-    n_cols_out = len(trimmed.splitlines()[1]) if trimmed else 0
+    n_cols_in = alignment_length(alignment_text)
+    n_cols_out = alignment_length(trimmed)
     out = {
         "action": action,
         "composite": comp["composite"],

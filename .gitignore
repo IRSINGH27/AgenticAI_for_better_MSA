@@ -96,3 +96,4 @@ agent_b/rag_store/*.jsonl
 # Agent B: upstream dataset (Open_Orthobench) stays local
 agent_b/data/
 trainingTrees/*/original_seqs/*
+agent_b/rag_store/*.joblib

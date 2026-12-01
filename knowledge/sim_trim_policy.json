@@ -1,8 +1,7 @@
 {
  "version": 1,
  "owner": "agent_b",
- "note": "Agent B's own policy file (simulated-trim decision). Agent A's knowledge/bali_policy.json must never be read by Agent B.",
- "created": "2026-12-01",
+ "created": "2026-12-01T18:41:34",
  "actions": [
   "none",
   "trimal_gappyout",
@@ -11,19 +10,37 @@
   "esm_trim"
  ],
  "default_action": "none",
- "default_trim_action": "trimal_gappyout",
+ "default_trim_action": "none",
  "margin": 0.0,
- "margin_note": "predicted gain must beat this margin; tuned on dev in Phase 6",
- "model": null,
- "use_llm_feature": true,
- "llm_model": "qwen3.5:4b",
- "rag": {
-  "store": "agent_b/rag_store/trim_observations.jsonl",
-  "splits": [
-   "train"
+ "model": {
+  "path": "/home/user/AI/agent_b/rag_store/outcome_models.joblib",
+  "threshold": 0.3,
+  "feature_names": [
+   "gap_fraction",
+   "mean_identity",
+   "mean_conservation",
+   "high_gap_fraction_of_cols",
+   "gap_runs_per_row_mean",
+   "gap_runs_mean_len",
+   "n_cols",
+   "n_rows",
+   "rag_gain_mean",
+   "rag_best_gain",
+   "rag_trim_rate",
+   "llm_trim_helps",
+   "llm_confidence"
   ],
-  "leave_one_family_out": true
+  "use_rag": false,
+  "candidates_with_models": [
+   "bmge_default",
+   "trimal_automated1"
+  ]
  },
- "phase": "2 (skeleton + tests; no trained model yet -> the decision is always 'none')",
- "tracked_snapshot": "agent_b/policies/sim_trim_policy.json"
+ "trained": {
+  "n_records": 40,
+  "n_rows": 200,
+  "n_train_rows": 140,
+  "n_dev_rows": 50,
+  "splits": "family-level, deterministic (agent_b/scripts/splits.py)"
+ }
 }

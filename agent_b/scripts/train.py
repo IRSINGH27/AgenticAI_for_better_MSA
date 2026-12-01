@@ -14,8 +14,14 @@ RAG store; families are kept together across splits and the RAG features are
 computed leave-one-family-out.
 """
 import json
+import pathlib
+import sys
 
-from . import config, rag
+if __package__ in (None, ""):          # allow running the file directly
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+    from agent_b.scripts import config, rag
+else:
+    from . import config, rag
 
 OUTCOME_CLASSES = ("similar", "better", "worse")
 OUTCOME_INDEX = {c: i for i, c in enumerate(OUTCOME_CLASSES)}
@@ -155,7 +161,7 @@ def main() -> int:
     import argparse
     import pathlib
 
-    from . import config, rag
+    from agent_b.scripts import config, rag
 
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -173,7 +179,7 @@ def main() -> int:
         print(f"no records in {rag.store_path()} — run label_dataset.py first")
         return 1
     # family-level splits (a family never straddles two splits)
-    from . import splits
+    from agent_b.scripts import splits
     for rec in records:
         rec["split"] = splits.split_of_family(rec.get("family") or "")
     splits.check_no_leak({r["family"]: r["split"] for r in records})
@@ -216,7 +222,7 @@ def main() -> int:
                     "n_train_rows": len(train_rows), "n_dev_rows": len(dev_rows),
                     "splits": "family-level, deterministic (agent_b/scripts/splits.py)"},
     }
-    from . import decide
+    from agent_b.scripts import decide
     decide.save_policy(policy)
     snap = config.AGENT_B_DIR / "policies" / "sim_trim_policy.json"
     snap.parent.mkdir(parents=True, exist_ok=True)

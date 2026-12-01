@@ -61,25 +61,34 @@ def build_records(family: str, replicate: int, scaled_newick: str,
                   n_seeds: int = 3, length: int = 300,
                   indel_rate: float = 0.1, use_agent_a: bool = True) -> dict | None:
     """One record: every candidate's scores + the labels + the features."""
-    aln = simulate.simulate_alignment(scaled_newick, length=length,
-                                      indel_rate=indel_rate,
-                                      seed=config.SEED + replicate)
-    if not aln:
-        return None
-    # keep the simulated files with the family (the documented layout)
     fam = trees.ensure_skeleton(family)
-    (fam / "generated_msa" / f"sim_{replicate}.afa").write_text(aln)
+    sim_path = fam / "generated_msa" / f"sim_{replicate}.afa"
     seqs_path = fam / "generated_seqs" / f"sim_{replicate}.fasta"
-    seqs_path.write_text(simulate.strip_gaps(aln))
+    # deterministic (fixed seed) -> reuse what a previous run produced
+    if sim_path.exists() and seqs_path.exists():
+        aln = sim_path.read_text()
+    else:
+        aln = simulate.simulate_alignment(scaled_newick, length=length,
+                                          indel_rate=indel_rate,
+                                          seed=config.SEED + replicate)
+        if not aln:
+            return None
+        sim_path.write_text(aln)
+        seqs_path.write_text(simulate.strip_gaps(aln))
 
     # the trimming input is AGENT A's alignment of the simulated sequences
     input_aln = aln
+    agent_afa = fam / "generated_msa" / f"agentA_{replicate}.afa"
     if use_agent_a:
-        out_json = fam / "generated_msa" / f"agentA_{replicate}.json"
-        agent_aln = run_agent_a(seqs_path, out_json)
+        if agent_afa.exists():                 # reuse the frozen Agent A run
+            agent_aln = agent_afa.read_text()
+        else:
+            out_json = fam / "generated_msa" / f"agentA_{replicate}.json"
+            agent_aln = run_agent_a(seqs_path, out_json)
+            if agent_aln:
+                agent_afa.write_text(agent_aln)
         if agent_aln:
             input_aln = agent_aln
-            (fam / "generated_msa" / f"agentA_{replicate}.afa").write_text(agent_aln)
 
     floor = tree_eval.noise_floor(input_aln, scaled_newick,
                                   seeds=tuple(range(1, n_seeds + 1)),

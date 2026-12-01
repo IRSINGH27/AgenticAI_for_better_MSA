@@ -128,7 +128,13 @@ TRIMMERS = {
 
 
 def apply(action: str, alignment_text: str, fasta_text: str = "") -> str:
-    """Apply a trimmer; falls back to the input alignment on failure."""
+    """Apply a trimmer; falls back to the input alignment on failure.
+
+    The column-subset invariant is enforced HERE as well as in the tests: a
+    trimmer that returns anything other than a column subset (different rows,
+    moved residues, extra columns) is rejected and the input is kept, so a
+    misbehaving tool can never corrupt the alignment downstream.
+    """
     fn = TRIMMERS.get(action)
     if fn is None:
         return alignment_text
@@ -136,7 +142,12 @@ def apply(action: str, alignment_text: str, fasta_text: str = "") -> str:
         out = fn(alignment_text, fasta_text) if action == ESM_TRIM else fn(alignment_text)
     except Exception:  # noqa: BLE001
         return alignment_text
-    return out or alignment_text
+    if not out:
+        return alignment_text
+    if not is_column_subset(alignment_text, out):
+        print(f"  [trimmers] {action}: output is not a column subset -> rejected")
+        return alignment_text
+    return out
 
 
 def is_column_subset(original: str, trimmed: str) -> bool:

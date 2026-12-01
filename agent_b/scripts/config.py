@@ -12,8 +12,14 @@ TOOLS_DIR = AGENT_B_DIR / "tools"
 
 # Agent B owns its own store and policy file (never Agent A's knowledge/)
 RAG_DIR = pathlib.Path(os.environ.get("AGENTB_RAG_DIR") or (AGENT_B_DIR / "rag_store"))
+# resolved at call time so AGENTB_POLICY overrides always win (tests, runs)
 POLICY_FILE = pathlib.Path(os.environ.get("AGENTB_POLICY")
                            or (PROJECT_ROOT / "knowledge" / "sim_trim_policy.json"))
+
+
+def policy_file() -> pathlib.Path:
+    """Agent B's policy file (env override wins)."""
+    return pathlib.Path(os.environ.get("AGENTB_POLICY") or POLICY_FILE)
 
 # the tree folder (overridable so the dry run can use a scratch directory)
 TREES_ROOT = pathlib.Path(os.environ.get("AGENTB_TREES_ROOT")

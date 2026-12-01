@@ -23,17 +23,19 @@ CANDIDATES = ("none", "trimal_gappyout", "trimal_automated1", "bmge_default",
 
 
 def load_policy() -> dict:
-    if not config.POLICY_FILE.exists():
+    path = config.policy_file()
+    if not path.exists():
         return {}
     try:
-        return json.loads(config.POLICY_FILE.read_text())
+        return json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         return {}
 
 
 def save_policy(policy: dict) -> None:
-    config.POLICY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    config.POLICY_FILE.write_text(json.dumps(policy, indent=1))
+    path = config.policy_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(policy, indent=1))
 
 
 def alignment_summary(alignment_text: str) -> str:
