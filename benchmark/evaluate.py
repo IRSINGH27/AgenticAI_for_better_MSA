@@ -138,8 +138,11 @@ def eval_case(dataset: str, case: str, max_steps: int, timeout: float,
             new_aln, rt, err = align_text(nxt, fasta_text, timeout)
             new_kind = nxt
             tool, _, strat = nxt.partition(":")
+            # the runtime keeps strategy and extra args apart - mirror that
+            strat, _, extra = strat.partition("|")
             state["tool"] = tool
             state["strategy"] = strat
+            state["extra_args"] = extra
             state["selected"] = True      # the agent selects once
         total_rt += rt or 0.0
         if err:

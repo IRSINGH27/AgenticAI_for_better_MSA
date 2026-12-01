@@ -37,10 +37,11 @@ run_pipeline.py                 CLI: --policy {auto,heuristic,bali,learned}
        ├─ scripts/ai_controller.py     LLM call (only in bali/heuristic mode)
        ├─ scripts/learned_policy.py    the learned decision layer
        │    load_policy()        L36   reads MSA_BALI_POLICY or KNOWLEDGE_DIR/bali_policy.json
-       │    policy_action()      L193  <- deterministic decision (no LLM, no ground truth)
-       │    policy_block()        L145  <- policy -> LLM prompt (bali mode)
+       │    policy_action()      L182  <- the SELECTION (tool + parameters), no LLM, no truth
+       │    policy_block()        L127  <- policy -> LLM prompt (bali mode)
        │    classify_sequence_type() L77 / predict_action() L86  (trees)
-       │    policy_thresholds()   L105  class_action() L110  policy_start() L125
+       │    policy_thresholds()   L105  class_action() L110
+       ├─ scripts/extra_args.py        shared extra-args sanitiser (LLM + learned paths)
        ├─ scripts/esm_analysis.py     refine_gaps() L225, run_esm_analysis() L466
        ├─ scripts/protein_embeddings.py  compute_residue_embeddings() L193 (ESM-2)
        └─ scripts/feature_extract.py    FEATURE_KEYS L14, PROBE_KEYS L21
@@ -56,6 +57,8 @@ benchmark/learn_policy.py coordinate search (L216) + class table (L100) + trees 
 benchmark/order_study.py  which learned layer may override the thresholds
 benchmark/evaluate.py     held-out test harness (actually RUNS the tools) + oracle
 benchmark/cv_policy.py    5-fold CV of the threshold selection (overfitting check)
+benchmark/dataset_roles.py   TEST_ONLY_DATASETS (sabre) — a test-only dataset can
+                             never be split, swept or learned from
 benchmark/bench_runner.py benchmark harness (mafft / muscle / pipeline variants)
 benchmark/report.py       renders report.txt
 benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
@@ -85,15 +88,19 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
 }
 ```
 
-### The runtime decision (`scripts/learned_policy.py:193`, `policy_action`)
+### The runtime decision (`scripts/learned_policy.py:182`, `policy_action`)
+
+The agent is an **aligner-chooser**: it selects one (tool, parameters) and produces one
+alignment. No refine, no trim, no ESM — those belong to the future trim/ESM agent, whose
+training signal this policy exports (`trim.candidates`, `esm` bands).
 
 1. thresholds layer: `identity < id_cut` → `low_id_tool`; `gap > gap_cut` → `high_gap_tool`;
    `hill_q1_avg > hill_cut` → `hill_tool`; then the override mode (`thresholds` = default,
-   or `learned`/`tree`/`class`/`agree`)
-2. ESM probe band (step 3) — only fires inside a measured positive band (currently `None`)
-3. switch when **tool or strategy** differs (state carries the current strategy)
-4. accept when `gap <= 0.7 * gap_cut` (0.7 is a **hard-coded formula**, not learned)
-5. trim (gentle strategies only), else `refine`
+   or `learned`/`tree`/`class`/`agree`). ESM-targeted selections are ignored.
+2. switch when **tool, strategy or extra args** differ (state carries all three)
+3. accept when `gap <= 0.7 * gap_cut` (the 0.7 factor is still a **hard-coded formula**)
+4. terminal fallback: accept — the agent selects **once** (`state["selected"]`), so the
+   runtime does probe → select → run → accept (at most two alignments)
 
 ---
 
@@ -106,21 +113,25 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
    the loop they will run in. Is the surrogate faithful? Which decisions does it miss?
    (`order_study.py:74` `sim()` does simulate the multi-step loop — so there are two
    different simulators in the repo; are they consistent?)
-2. **Which MAFFT strategies can ever run?** Measured on train+dev (n=310 each, after
-   the `--retree` fix): `--auto` 0.8643, `--globalpair` 0.8547, `--localpair` 0.8431,
-   `--genafpair` 0.8287, `--retree 1` 0.8070. The shipped thresholds only ever request
-   `mafft:--auto`; `--localpair` / `--globalpair` / `--genafpair` are reachable **only**
-   through the class table (`ref40` → `--globalpair`), the trees, the LLM prompt, or
-   the heuristic `refine` cycle. On the 76 held-out test cases the runtime executed
-   **only** `--auto` and `muscle:align` (10 × `change_tool` to mafft `--auto`,
-   144 × to muscle) — the other three never ran. Is that intended, or should the
-   policy be able to pick a MAFFT strategy (e.g. `--globalpair` for ref40-like cases)?
-3. **The `refine` action is a no-op under MUSCLE.** In the test run 109 of 119
-   `refine` decisions happened while the current tool was MUSCLE, and both
-   `scripts/pipeline_loop.py` (the refine branch only cycles MAFFT strategies) and
-   `benchmark/evaluate.py` (`decision_to_kind` returns `None` for a non-MAFFT current
-   kind) do nothing in that case. Either make `refine` meaningful for MUSCLE or stop
-   emitting it.
+2. **Which MAFFT strategies can ever run?** The vocabulary is now measured and real:
+   11 aligner actions on all 310 train+dev cases — `muscle:align` 0.8846, `mafft:--auto`
+   0.8643, `--globalpair` 0.8547, `--localpair` 0.8431, `--genafpair` 0.8287,
+   `--retree 1` 0.8070, plus the new parameter variants (`--op 2 --ep 0.123` on the
+   four MAFFT algorithms, `muscle:super5`). The variants are a wash on average
+   (win 39–54 of 130 paired cases, mean delta ≈ 0) but they win **30 % of cases** as
+   the per-case best action, and they raise the oracle by **+0.0030**
+   (0.8659 → 0.8689 on the same 130 cases).
+3. **But no observable-based selector beats "always MUSCLE"** — with the full 11-action
+   vocabulary and a band table fitted on train and scored on dev:
+   gap×identity 0.8588, gap×id×hill 0.8596, always-muscle **0.8594**, oracle 0.8739
+   (dev subset with complete variant coverage). The action tree is worse
+   (dev accuracy 0.62, dev SP 0.865 vs 0.879 for always-muscle). The cases where
+   `--auto`/a variant wins overlap the muscle-wins cases on every observable.
+   **So the agent's remaining headroom (+0.0104 SP on test) is not reachable from the
+   observables we have.** Is there any observable we are missing (per-column gap
+   distribution, k-mer profile, secondary structure prediction, fold topology)? Or
+   should the agent be framed as "best default + cheap probe" and the search moved to
+   the trim/ESM agent?
 4. **The policy is essentially "always MUSCLE".** On the held-out test it ends on
    `muscle:align` for 70/76 cases; on SABRE it is *byte-for-byte* the MUSCLE result.
    The +0.0084 SP over `mafft --auto` is therefore "beats the default", **not** "beats
@@ -161,10 +172,16 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
 
 ## 3. Suspected weak spots in the implementation (verify each)
 
-- `scripts/learned_policy.py:193` `policy_action` — the accept threshold
+- `scripts/learned_policy.py:182` `policy_action` — the accept threshold
   `0.7 * gap_cut` is a magic constant; the *decision* it encodes ("accept when the
   alignment is good enough") is one of the most important runtime behaviours and it is
-  not learned.
+  not learned. It is also the only place where the accept behaviour differs between
+  the runtime and `benchmark/learn_policy.py:139 simulate()` (which has no accept
+  concept at all).
+- `scripts/pipeline_loop.py` — the warm-start seed now forces a tool-consistent
+  strategy (a muscle tool with a mafft strategy used to look like a mismatch to the
+  policy and caused a redundant re-alignment). Check whether the KB's stored
+  `start.strategy` values are still meaningful under the new contract.
 - `benchmark/learn_policy.py:139` `simulate()` — reads the *base* row's gap fraction and
   the *mafft probe* features for every case, while at runtime the gap/identity come from
   the *current* alignment (which may be MUSCLE's). A systematic train/runtime skew.
@@ -176,13 +193,15 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
   not the metric we score with (SP). Measured result: it does not pay (−0.01…−0.06 SP
   per gap band). Is there a formulation that optimises something closer to SP without
   leaking ground truth?
-- `scripts/pipeline_loop.py` `refine` handler — cycles MAFFT strategies heuristically
-  even in `learned` mode, where the learned policy has an opinion about strategies.
-  Interaction between the two decision systems?
-- `scripts/pipeline_loop.py:67` `_rule_based_decision` and `:122` `_classify_problem` —
-  a **second, parallel** decision system (heuristic rules, also using Hill numbers).
-  Should the learned policy subsume it entirely? Currently `heuristic` mode is the
-  only user of it.
+- ~~`scripts/pipeline_loop.py` `refine` handler — cycles MAFFT strategies
+  heuristically even in `learned` mode~~ — **FIXED by the selection contract**: the
+  learned agent no longer emits `refine`, the accept→refine override and the hidden
+  auto-switch (which could force esm2) are heuristic-mode only, and the agent selects
+  once (probe → select → run → accept, at most two alignments).
+- `scripts/pipeline_loop.py` `_rule_based_decision` / `_classify_problem` — still a
+  second decision system, now used only by `heuristic` mode; `bali` mode mixes it with
+  the LLM. Worth checking whether the heuristic rules should be expressed *through* the
+  learned policy instead of beside it.
 - ~~`benchmark/sweep.py` — the `--retree 1` action is rejected by `run_msa`~~ —
   **FIXED**: `scripts/msa_runner.py` now splits value-carrying strategies
   (`--retree 1`) into two argv items instead of silently falling back to `--auto`.
