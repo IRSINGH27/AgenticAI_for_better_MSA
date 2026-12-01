@@ -30,6 +30,12 @@ def residue_embeddings(fasta_text: str):
     return compute_residue_embeddings(fasta_text)
 
 
+def residue_probabilities(fasta_text: str):
+    """ESM-2 per-residue probabilities (MLM head) via Agent A's loader."""
+    from protein_embeddings import compute_residue_probabilities  # noqa: E402
+    return compute_residue_probabilities(fasta_text)
+
+
 def extended_metrics(alignment: str) -> dict:
     """gap/identity/conservation/hill metrics of an alignment."""
     from extended_metrics import compute_extended_metrics  # noqa: E402

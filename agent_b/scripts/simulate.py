@@ -49,13 +49,21 @@ def expected_substitutions(tree, alignment_length: int, threshold: float = 1.0):
     return t
 
 
+# AliSim needs the substitution model by NAME for protein data: without -m it
+# falls back to HKY and looks for a "HKY" file, which the conda package does
+# not ship.  LG is the protein model used for the simulated sets.
+ALISIM_MODEL = "LG"
+
+
 def alisim_command(tree_file: str, out_alignment: str, length: int,
                    indel_rate: float = 0.1, seed: int = config.SEED,
-                   num_alignments: int = 1, seqtype: str = "AA") -> list:
+                   num_alignments: int = 1, seqtype: str = "AA",
+                   model: str = ALISIM_MODEL) -> list:
     """The AliSim command (documented flags only)."""
     cmd = ["iqtree2", "--alisim", out_alignment, "-t", tree_file,
            "--length", str(length), "--num-alignments", str(num_alignments),
-           "--seqtype", seqtype, "--seed", str(seed), "-af", "fasta"]
+           "--seqtype", seqtype, "--seed", str(seed), "-af", "fasta",
+           "-m", model]
     if indel_rate:
         cmd += ["--indel", f"{indel_rate},{indel_rate}"]
     return cmd
@@ -68,9 +76,12 @@ def simulate_alignment(tree_newick: str, length: int = 500,
     tmp = tempfile.mkdtemp(prefix="alisim_", dir=workdir)
     tree_file = pathlib.Path(tmp) / "tree.nwk"
     tree_file.write_text(tree_newick)
-    out_afa = pathlib.Path(tmp) / "sim.afa"
-    cmd = alisim_command(str(tree_file), str(out_afa), length, indel_rate, seed)
+    # AliSim treats the argument as a PREFIX and appends the format
+    # extension itself ("sim" -> "sim.fa"), so pass it without one.
+    prefix = str(pathlib.Path(tmp) / "sim")
+    cmd = alisim_command(str(tree_file), prefix, length, indel_rate, seed)
     r = env.run_tool(cmd, timeout=1800)
+    out_afa = pathlib.Path(prefix + ".fa")
     if not out_afa.exists():
         return ""
     text = out_afa.read_text()

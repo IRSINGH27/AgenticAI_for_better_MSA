@@ -51,6 +51,13 @@ Versions are recorded in `agent_b/results/tool_versions.txt` (regenerate with
   `update_bipartitions()/bipartition_encoding` (`Bipartition.leafset_taxa(ns)`);
   splits are stored canonically as the unordered pair {side, complement}.
 - **BMGE's default output format is PHYLIP** → `-of` is required to keep headers.
+- **AliSim needs the substitution model by NAME** for protein data: without
+  `-m` it falls back to HKY and looks for a "HKY" file that neither the conda
+  package nor the IQ-TREE release tarball ships ("ERROR: File not found HKY").
+  `-m LG` (the protein model) works. The release tarball only contains
+  `models.nex` (mixture models), not the `.dat` empirical models.
+- **AliSim treats its output argument as a PREFIX** and appends the format
+  extension ("sim" → "sim.fa"), so passing "sim.afa" yields "sim.afa.fa".
 
 ## 4. Memory policy (single workstation, 4 GB GPU)
 
