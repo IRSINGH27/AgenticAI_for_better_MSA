@@ -30,14 +30,19 @@ def scale_tree(tree, factor: float):
 
 
 def mean_pairwise_distance(tree) -> float:
-    """Approximate mean pairwise path length of a tree (substitutions/site)."""
-    edges = list(_edges(tree))
-    tips = [n for n in tree.leaf_node_iter()]
-    if not tips or not edges:
+    """EXACT mean pairwise patristic distance (substitutions/site).
+
+    The earlier total_length/n_tips approximation was wrong enough to change
+    which families passed the identity filter (67 vs 57 families), so this
+    now uses the tree's real distance matrix.
+    """
+    taxa = list(tree.taxon_namespace)
+    if len(taxa) < 2:
         return 0.0
-    total = sum((e.length or 0.0) for e in edges)
-    mean_root = total / len(tips)
-    return 2 * mean_root          # two root-to-tip paths
+    dm = tree.phylogenetic_distance_matrix()
+    vals = [float(dm.distance(taxa[i], taxa[j]))
+            for i in range(len(taxa)) for j in range(i + 1, len(taxa))]
+    return sum(vals) / len(vals) if vals else 0.0
 
 
 def tree_difficulty(tree) -> dict:

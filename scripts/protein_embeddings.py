@@ -69,9 +69,15 @@ def _load_model():
         print("  Loading ESM-2 model (downloading ~1.2GB)...")
         _tokenizer = EsmTokenizer.from_pretrained(MODEL_NAME)
         _model = EsmModel.from_pretrained(MODEL_NAME)
-    _model = _model.to(DEVICE)
+    try:
+        _model = _model.to(DEVICE)
+    except torch.OutOfMemoryError:
+        print("  ESM-2 model does not fit on the GPU -> CPU")
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        _model = _model.to("cpu")
     _model.eval()
-    print(f"  ESM-2 model loaded on {DEVICE}.")
+    print(f"  ESM-2 model loaded on {_model.device}.")
     return _model, _tokenizer
 
 
@@ -89,7 +95,16 @@ def _load_mlm_model():
     else:
         print("  Loading ESM-2 MLM model...")
         _mlm_model = EsmForMaskedLM.from_pretrained(MODEL_NAME)
-    _mlm_model = _mlm_model.to(DEVICE)
+    # the MLM head runs on the CPU on purpose: it does not fit next to the
+    # ESM-2 model in a 4 GB GPU, and it is only used by the ESM trimmer (once
+    # per alignment, then cached)
+    try:
+        _mlm_model = _mlm_model.to(DEVICE)
+    except torch.OutOfMemoryError:
+        print("  ESM-2 MLM head does not fit on the GPU -> CPU")
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        _mlm_model = _mlm_model.to("cpu")
     _mlm_model.eval()
     print("  ESM-2 MLM model loaded.")
     return _mlm_model, _tokenizer
@@ -99,38 +114,76 @@ def _get_aa_token_ids(tokenizer) -> List[int]:
     return [tokenizer.convert_tokens_to_ids(aa) for aa in AA_TOKENS]
 
 
-def compute_residue_probabilities(fasta_text: str, max_length: int = 1022) -> List[Dict]:
-    mlm_model, tokenizer = _load_mlm_model()
-    entries = _parse_fasta(fasta_text)
-    aa_token_ids = _get_aa_token_ids(tokenizer)
-    num_aa = len(aa_token_ids)
-    max_entropy = math.log(num_aa)
+_PROB_CACHE: dict = {}
 
+
+def _probabilities_on(model, tokenizer, entries, max_length, aa_token_ids, num_aa, max_entropy):
+    """Forward pass for the MLM head (kept separate so it can be retried on CPU)."""
+    all_probs = []
+    with torch.no_grad():
+        for entry in entries:
+            seq_id, sequence = entry
+            seq_len = len(sequence)
+            if seq_len == 0:
+                all_probs.append({"id": seq_id, "sequence": sequence,
+                                  "p_true": [], "entropy": [], "conservation_score": []})
+                continue
+            chunks = [(st, sequence[st:st + max_length])
+                      for st in range(0, seq_len, max_length)]
+            full = torch.zeros(seq_len, num_aa)
+            for start, chunk in chunks:
+                inputs = tokenizer(chunk, return_tensors="pt", padding=False,
+                                   truncation=True, max_length=max_length)
+                inputs = {k: v.to(model.device) for k, v in inputs.items()}
+                logits = model(**inputs).logits[0]
+                for pos in range(logits.shape[0]):
+                    p = torch.softmax(logits[pos], dim=-1)
+                    if pos >= seq_len:
+                        break
+                    full[start + pos] = p[aa_token_ids]
+            p_true = torch.zeros(seq_len)
+            ent = torch.zeros(seq_len)
+            cons = torch.zeros(seq_len)
+            for i in range(seq_len):
+                probs = full[i]
+                total = float(probs.sum())
+                p_true[i] = float(probs[max_entropy]) if total > 0 else 0.0
+                nz = probs[probs > 0]
+                ent[i] = float(-(nz * nz.log()).sum()) if nz.numel() else 0.0
+                cons[i] = 1.0 - float(ent[i]) / max_entropy if max_entropy else 0.0
+            all_probs.append({"id": seq_id, "sequence": sequence,
+                              "p_true": p_true.tolist(),
+                              "entropy": ent.tolist(),
+                              "conservation_score": cons.tolist()})
+    return all_probs
+
+
+def _probabilities_pass(mlm_model, tokenizer, entries, max_length, aa_token_ids,
+                        num_aa, max_entropy) -> List[Dict]:
+    """One forward pass of the MLM head over the sequences."""
     all_probs = []
     with torch.no_grad():
         for seq_id, sequence in entries:
             seq_len = len(sequence)
             if seq_len == 0:
                 all_probs.append({
-                    "id": seq_id,
-                    "sequence": sequence,
-                    "p_true": [],
-                    "entropy": [],
-                    "conservation_score": [],
+                    "id": seq_id, "sequence": sequence,
+                    "p_true": [], "entropy": [], "conservation_score": [],
                 })
                 continue
 
             chunks = []
             for start in range(0, seq_len, max_length):
-                chunk = sequence[start:start + max_length]
-                chunks.append((start, chunk))
+                chunks.append((start, sequence[start:start + max_length]))
 
             full_p_true = torch.zeros(seq_len)
             full_entropy = torch.zeros(seq_len)
             full_conservation = torch.zeros(seq_len)
 
             for start, chunk in chunks:
-                inputs = tokenizer(chunk, return_tensors="pt", padding=False, truncation=True, max_length=max_length)
+                inputs = tokenizer(chunk, return_tensors="pt", padding=False,
+                                   truncation=True, max_length=max_length)
+                inputs = {k: v.to(mlm_model.device) for k, v in inputs.items()}
                 outputs = mlm_model(**inputs)
                 logits = outputs.logits[0, 1:-1, :]
 
@@ -147,11 +200,10 @@ def compute_residue_probabilities(fasta_text: str, max_length: int = 1022) -> Li
                         p_true = aa_probs[i, aa_idx].item()
                     except ValueError:
                         p_true = 0.0
-
                     probs = aa_probs[i]
                     entropy = -(probs * torch.log(probs + 1e-10)).sum().item()
-                    conservation = 1.0 - (entropy / max_entropy) if max_entropy > 0 else 0.0
-
+                    conservation = (1.0 - (entropy / max_entropy)
+                                    if max_entropy > 0 else 0.0)
                     full_p_true[start + i] = p_true
                     full_entropy[start + i] = entropy
                     full_conservation[start + i] = conservation
@@ -163,7 +215,46 @@ def compute_residue_probabilities(fasta_text: str, max_length: int = 1022) -> Li
                 "entropy": full_entropy.tolist(),
                 "conservation_score": full_conservation.tolist(),
             })
+    return all_probs
 
+
+def compute_residue_probabilities(fasta_text: str, max_length: int = 1022) -> List[Dict]:
+    """Per-residue probabilities from the ESM-2 MLM head.
+
+    * cached by FASTA content: the ESM trimmer's threshold grid evaluates many
+      candidates on the same alignment, and each call would otherwise reload
+      the model and redo the forward pass
+    * OOM-resilient: the ESM-2 model and the MLM head do not both fit in a
+      4 GB GPU, so a CUDA OOM retries the pass on the CPU instead of failing
+      (which used to be swallowed downstream and silently disabled the ESM
+      trimmer)
+    """
+    key = (hashlib.sha1(fasta_text.encode()).hexdigest(), max_length)
+    cached = _PROB_CACHE.get(key)
+    if cached is not None:
+        return cached
+    mlm_model, tokenizer = _load_mlm_model()
+    entries = _parse_fasta(fasta_text)
+    aa_token_ids = _get_aa_token_ids(tokenizer)
+    num_aa = len(aa_token_ids)
+    max_entropy = math.log(num_aa)
+
+    try:
+        all_probs = _probabilities_pass(mlm_model, tokenizer, entries, max_length,
+                                        aa_token_ids, num_aa, max_entropy)
+    except torch.OutOfMemoryError:
+        if str(mlm_model.device) == "cpu":
+            raise
+        print("  [esm] MLM head out of memory on GPU -> retrying on CPU")
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        mlm_model = mlm_model.to("cpu")
+        all_probs = _probabilities_pass(mlm_model, tokenizer, entries, max_length,
+                                        aa_token_ids, num_aa, max_entropy)
+
+    if len(_PROB_CACHE) > 4:
+        _PROB_CACHE.clear()
+    _PROB_CACHE[key] = all_probs
     return all_probs
 
 

@@ -138,7 +138,61 @@ instead of family-level; a duplicate `--length` CLI flag.
 The dry-run records are **not** kept — the RAG store is regenerated from the
 real trees.
 
-## 7. Phases
+## 7. The full workflow
+
+```bash
+python agent_b/scripts/run_workflow.py --all
+# or stage by stage
+python agent_b/scripts/run_workflow.py --stages labels,train,report
+```
+
+| stage | what it does |
+|---|---|
+| `fetch` | downloads Open_Orthobench into `agent_b/data/` (git-ignored) |
+| `assemble` | builds `trainingTrees/<family>/` (reference tree + sequences) |
+| `validate` | Phase 1: families, tips, branch lengths, SHA256 → report |
+| `labels` | tree-based labels for the **train + dev** families (N replicates, parallel) |
+| `train` | learns the **threshold rule from the tree outcomes** (train), selects the signal on dev |
+| `labels-test` | labels for the **test** families only — generated *after* the model is frozen |
+| `evaluate` | scores the learned selection once on the test families |
+| `report` | the full statistical report |
+
+Each stage writes a marker in `agent_b/results/workflow/`, so an interrupted run
+continues where it stopped; `--force` re-runs them.
+
+### The decision rule (thresholds learned from the tree)
+
+For every (family, replicate, candidate) the **tree** is the ground truth:
+
+```
+d_recovery  = split_recovery(trimmed) - split_recovery(none)     higher is better
+d_composite = composite(trimmed)    - composite(none)             lower is better
+d_lnl       = lnL_per_site(trimmed) - lnL_per_site(none)         higher is better
+```
+
+A regressor per candidate predicts that delta from the observable features, and a
+**threshold τ per candidate is learned on the train families**: the threshold that
+best separates "the tree got worse" from "the tree is fine or better", with a cost
+for trimming when the tree actually got worse. The signal (recovery / composite /
+lnL) is selected on **dev**; the **test** families are scored once.
+
+At runtime the policy picks the candidate whose *predicted* tree delta clears its
+learned threshold by the widest margin — otherwise the answer is `none`.
+
+### Statistics
+
+The unit of analysis is the **family** (replicates are clustered):
+
+- cluster bootstrap CIs (resample families, average their replicates)
+- Wilcoxon signed-rank per candidate with **Holm** correction
+- effect sizes: median paired difference, rank-biserial correlation, Cliff's delta
+- **minimum detectable difference** at 95 % power for the family count at hand
+- Wilson intervals for the better/similar/worse label distribution
+- oracle ceiling (per-case best candidate) with a CI
+- nested CV over the train families (models *and* thresholds re-fitted per fold) so
+  the headline estimate is not optimistic
+
+## 8. Phases
 
 | phase | state |
 |---|---|
@@ -150,14 +204,14 @@ real trees.
 | 5 ESM trimmer | **done** + validated on real data (`reports/phase5_esm_trimmer.md`); the *learned* importance is Phase 6 |
 | 6 train + report | waits for the trees |
 
-## 8. Memory policy (4 GB GPU)
+## 9. Memory policy (4 GB GPU)
 
 - Agent A is finished → its `llama3` stays unloaded (`ollama stop llama3`)
 - Agent B's `qwen3.5:4b` is called with `keep_alive: 0` → released right after
   each call, so the GPU is free for ESM-2 in between (`scripts/memory.py`)
 - ESM falls back to CPU when the GPU is busy (`MSA_ESM_DEVICE=cpu`)
 
-## 9. Rules the tests enforce
+## 10. Rules the tests enforce
 
 - every trimmer returns a **column subset** (no residue moves, no realignment)
 - Agent B imports **no** Agent A decision module and never reads

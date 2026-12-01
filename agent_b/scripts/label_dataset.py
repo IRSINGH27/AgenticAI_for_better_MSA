@@ -28,9 +28,13 @@ sys.path.insert(0, str(HERE.parent.parent))
 from agent_b.scripts import (config, features as feat_mod, rag, simulate,  # noqa: E402
                               splits, tree_eval, trees)
 
-# the 5 coarse actions (the catalogue the learner scores individually)
-CANDIDATES = ["none", "trimal_gappyout", "trimal_automated1", "bmge_default",
-               "esm_trim"]
+# the candidate catalogue: the 4 coarse strategies + the ESM trimmer's
+# threshold GRID (gap threshold x importance quantile).  The ESM parameters
+# are learned candidates rather than hand-set constants -- the hand-set rule
+# removed 0 % of the columns in the pilot.
+CANDIDATES = [
+    "none", "trimal_gappyout", "trimal_automated1", "bmge_default",
+] + [f"esm_trim_g{g}_q{q}" for g in (30, 50, 70) for q in (10, 25, 40)]
 
 
 def run_agent_a(seqs_path, out_path, policy: str = "learned") -> str:
@@ -116,6 +120,23 @@ def build_records(family: str, replicate: int, scaled_newick: str,
     return rec
 
 
+def _one_family(job):
+    """Worker: all replicates of one family (families are independent)."""
+    (fam, scaled_newick, replicates, threads, epsilon, n_seeds, length,
+     indel_rate, use_agent_a, split, difficulty) = job
+    out = []
+    for rep in range(replicates):
+        rec = build_records(fam, rep, scaled_newick, threads=threads,
+                           epsilon=epsilon, n_seeds=n_seeds, length=length,
+                           indel_rate=indel_rate, use_agent_a=use_agent_a)
+        if rec is None:
+            continue
+        rec["split"] = split
+        rec["difficulty"] = difficulty
+        out.append(rec)
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -130,6 +151,11 @@ def main() -> int:
                     help="auto = family-level split (deterministic)")
     ap.add_argument("--no-agent-a", action="store_true",
                     help="trim the simulated MSA directly (skips Agent A)")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="parallel workers over families (families are independent)")
+    ap.add_argument("--splits", default="train,dev",
+                    help="only label these splits; 'test' is generated after "
+                         "the model is frozen")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -148,11 +174,13 @@ def main() -> int:
           f"candidates: {len(CANDIDATES)}")
     print("family splits: " + ", ".join(
         f"{k}:{v}" for k, v in sorted(split_of.items())))
+    wanted_splits = {x.strip() for x in args.splits.split(",") if x.strip()}
     n_written = 0
+    jobs = []
     for f in fams:
         fam = f["family"]
-        # scale + subsample the family's tree once (the scaled tree is the
-        # reference for every replicate of that family)
+        if split_of[fam] not in wanted_splits:
+            continue
         try:
             import dendropy
             t = dendropy.Tree.get_from_string(f["newick"], schema="newick")
@@ -163,27 +191,32 @@ def main() -> int:
         # divergence, and the difficulty is recorded for the report
         scaled_newick = trees.to_newick(t)
         trees.write_reference_tree(fam, scaled_newick)
-        difficulty[fam] = simulate.tree_difficulty(t)
-        for rep in range(args.replicates):
-            if args.dry_run:
-                print(f"  {fam} rep{rep}: would simulate + score "
-                      f"{len(CANDIDATES)} candidates")
-                continue
-            rec = build_records(fam, rep, scaled_newick,
-                                threads=args.threads, epsilon=args.epsilon,
-                                length=args.length, indel_rate=args.indel_rate,
-                                use_agent_a=not args.no_agent_a)
-            if rec is None:
-                print(f"  {fam} rep{rep}: simulation failed -> skipped")
-                continue
-            rec["split"] = (split_of[fam] if args.split == "auto"
-                             else args.split)
-            rec["difficulty"] = difficulty.get(fam, {})
+        diff = simulate.tree_difficulty(t)
+        difficulty[fam] = diff
+        if args.dry_run:
+            print(f"  {fam}: would simulate + score {len(CANDIDATES)} candidates "
+                  f"x {args.replicates} replicates")
+            continue
+        jobs.append((fam, scaled_newick, args.replicates, args.threads,
+                     args.epsilon, 3, args.length, args.indel_rate,
+                     not args.no_agent_a, split_of[fam], diff))
+
+    def _emit(records):
+        nonlocal n_written
+        for rec in records:
             rag.add_observation(rec)
             n_written += 1
-            labs = [r["label"] for r in rec["results"]]
-            print(f"  {fam} rep{rep}: " + ", ".join(
-                f"{r['action']}={r['label']}" for r in rec["results"]))
+            print(f"  {rec['family']} rep{rec['replicate']}: " + ", ".join(
+                f"{r['action']}={r['label']}" for r in rec["results"]), flush=True)
+
+    if args.workers > 1 and jobs:
+        import concurrent.futures as cf
+        with cf.ProcessPoolExecutor(max_workers=args.workers) as ex:
+            for records in ex.map(_one_family, jobs):
+                _emit(records)
+    else:
+        for job in jobs:
+            _emit(_one_family(job))
     print(f"\nrecords written: {n_written} -> {rag.store_path()}")
     return 0
 

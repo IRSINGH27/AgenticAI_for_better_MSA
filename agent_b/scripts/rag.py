@@ -24,8 +24,20 @@ def store_path() -> pathlib.Path:
 
 
 def add_observation(record: dict) -> None:
-    """Append one observation (family, split, action, features, outcome)."""
+    """Store one observation (family, split, action, features, outcome).
+
+    Idempotent: a record with the same (family, replicate) REPLACES the older
+    one, so re-running the label generation never leaves stale duplicates.
+    """
     config.RAG_DIR.mkdir(parents=True, exist_ok=True)
+    key = (record.get("family"), record.get("replicate"))
+    current = load_observations()
+    if any((r.get("family"), r.get("replicate")) == key for r in current):
+        keep = [r for r in current
+                if (r.get("family"), r.get("replicate")) != key]
+        with open(store_path(), "w") as fh:
+            for r in keep:
+                fh.write(json.dumps(r) + "\n")
     with open(store_path(), "a") as fh:
         fh.write(json.dumps(record) + "\n")
 

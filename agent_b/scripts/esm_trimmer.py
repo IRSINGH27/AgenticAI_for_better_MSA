@@ -52,7 +52,9 @@ def residue_stats(fasta_text: str) -> dict:
     from . import agent_a_shared
     try:
         probs = agent_a_shared.residue_probabilities(fasta_text)
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        # never fail silently: an empty result disables the whole trimmer
+        print(f"  [esm_trim] residue probabilities failed: {type(e).__name__}: {e}")
         return {}
     out = {}
     for p in probs:

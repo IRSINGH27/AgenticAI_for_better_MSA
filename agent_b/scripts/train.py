@@ -15,6 +15,7 @@ computed leave-one-family-out.
 """
 import json
 import pathlib
+import statistics
 import sys
 
 if __package__ in (None, ""):          # allow running the file directly
@@ -138,7 +139,49 @@ def tune_threshold(rows, models, actions, use_rag: bool = True) -> float:
     return best_t
 
 
-def save_models(models, threshold: float, path=None, use_rag: bool = True) -> str:
+def nested_cv_estimate(trows, signal, actions, use_rag=False, folds=5, seed=42):
+    """Nested CV over TRAIN families: models AND thresholds are re-fitted per
+    fold, so the estimate of the whole procedure is not optimistic."""
+    import random
+    import statistics as st
+    from agent_b.scripts import thresholds as th
+    families = sorted({r["family"] for r in trows if r.get("split") == "train"})
+    folds = max(2, min(folds, len(families)))
+    if len(families) < 3:
+        return {"n_folds": 0, "trim_rate": 0.0, "d_recovery": 0.0,
+                "ci_lo": None, "ci_hi": None, "families": len(families)}
+    rng = random.Random(seed)
+    shuffled = families[:]
+    rng.shuffle(shuffled)
+    buckets = [shuffled[i::folds] for i in range(folds)]
+    per_family = {}
+    trimmed = total = 0
+    for k in range(folds):
+        held = set(buckets[k])
+        fit_rows = [r for r in trows
+                    if r.get("split") == "train" and r["family"] not in held]
+        held_rows = [r for r in trows
+                     if r.get("split") == "train" and r["family"] in held]
+        if not fit_rows or not held_rows:
+            continue
+        models = th.fit_regressors(fit_rows, signal, actions, use_rag=use_rag)
+        taus = th.learn_thresholds(fit_rows, models, signal, actions)
+        for r in held_rows:
+            action, _m = th.select(models, taus, r["features"], signal, actions,
+                                   use_rag=use_rag)
+            total += 1
+            if action != "none":
+                trimmed += 1
+                per_family.setdefault(r["family"], []).append(
+                    r.get("d_recovery") or 0.0)
+    from agent_b.scripts import stats
+    mean, lo, hi = stats.cluster_bootstrap_ci(per_family)
+    return {"n_folds": folds, "n_rows": total, "trim_rate": round(trimmed / total, 4) if total else 0.0,
+            "d_recovery": mean, "ci_lo": lo, "ci_hi": hi,
+            "families": len(per_family)}
+
+
+def save_models(models, threshold: float = 0.5, path=None, use_rag: bool = True) -> str:
     """Persist the models + threshold into Agent B's policy file."""
     import joblib
     out = pathlib.Path(path or config.RAG_DIR / "outcome_models.joblib")
@@ -192,20 +235,50 @@ def main() -> int:
     print(f"records {len(records)} | rows {len(rows)} | train {len(train_rows)} "
           f"| dev {len(dev_rows)} | use_rag {use_rag}")
 
-    models = fit_models(train_rows, actions, use_rag=use_rag)
-    fitted = [a for a, m in models.items() if m is not None]
-    skipped = [a for a, m in models.items() if m is None]
-    if skipped:
-        print(f"  candidates without a model (too few labels): {skipped}")
-    if not fitted:
-        print("no candidate could be fitted — need more labels")
-        return 1
+    # ---- the threshold rule: learned from the TREE outcomes
+    from agent_b.scripts import thresholds as th
+    trows = th.tree_deltas(records)
+    train_t = [r for r in trows if r["split"] == "train"]
+    dev_t = [r for r in trows if r["split"] == "dev"]
+    actions = sorted({r["action"] for r in trows if r["action"] != "none"})
 
-    threshold = tune_threshold(dev_rows, models, actions, use_rag=use_rag) \
-        if dev_rows else 0.5
-    models_path = save_models(models, threshold, use_rag=use_rag)
+    best = None
+    for signal in th.SIGNALS:
+        models_sig = th.fit_regressors(train_t, signal, actions, use_rag=use_rag)
+        taus_sig = th.learn_thresholds(train_t, models_sig, signal, actions)
+        ev, _per = th.evaluate_selection(dev_t, models_sig, taus_sig, signal,
+                                         actions, use_rag=use_rag)
+        # dev quality: the tree delta the selection actually achieves
+        sel_rows = [r for r in dev_t
+                    if th.select(models_sig, taus_sig, r["features"], signal,
+                                 actions, use_rag=use_rag)[0] != "none"]
+        gains = [r["d_recovery"] for r in sel_rows if r.get("d_recovery") is not None]
+        dev_gain = statistics.mean(gains) if gains else 0.0
+        print(f"  signal {signal:12s} trimmed {ev['n_trimmed']}/{ev['n_rows']} "
+              f"({ev['trim_rate']:.0%}) | dev Δrecovery {dev_gain:+.4f}")
+        if best is None or dev_gain > best[1]:
+            best = (signal, dev_gain, models_sig, taus_sig, ev)
+    if best is None:
+        print("no signal could be evaluated — need more labels")
+        return 1
+    signal, dev_gain, models_sig, taus_sig, ev = best
+    print(f"  selected signal: {signal} (dev Δrecovery {dev_gain:+.4f})")
+    fitted = [a for a, m in models_sig.items() if m is not None]
+    skipped = [a for a, m in models_sig.items() if m is None]
+    if skipped:
+        print(f"  candidates without a model (too little signal): {skipped}")
+
+    # nested CV over TRAIN families: the whole procedure (model + threshold)
+    # is re-fitted per fold, so the estimate is not optimistic
+    cv = nested_cv_estimate(trows, signal, actions, use_rag=use_rag)
+    ci = (f"[{cv['ci_lo']:+.4f}, {cv['ci_hi']:+.4f}]"
+          if cv.get("ci_lo") is not None else "[no trims selected]")
+    print(f"  nested-CV (train families): trim rate {cv['trim_rate']:.0%}, "
+          f"Δrecovery {cv['d_recovery']:+.4f} {ci}")
+
+    models_path = save_models(models_sig, use_rag=use_rag)
     print(f"  models -> {models_path}")
-    print(f"  decision threshold (tuned on dev): {threshold}")
+    print(f"  learned thresholds: { {k: (round(v, 4) if v is not None else None) for k, v in taus_sig.items()} }")
 
     policy = {
         "version": 1,
@@ -215,11 +288,23 @@ def main() -> int:
         "default_action": config.DEFAULT_ACTION,
         "default_trim_action": config.DEFAULT_ACTION,
         "margin": 0.0,
-        "model": {"path": models_path, "threshold": threshold,
+        "model": {"path": models_path,
+                  "threshold": 0.5,          # legacy classifier path only
+                  "rule": "threshold",
                   "feature_names": list(FEATURE_NAMES), "use_rag": use_rag,
                   "candidates_with_models": fitted},
+        "threshold_rule": {"signal": signal, "taus": taus_sig,
+                           "candidates": actions,
+                           "description": "trim candidate c only when its "
+                                          "PREDICTED tree delta clears the "
+                                          "learned threshold tau_c; thresholds "
+                                          "are learned from the tree outcomes "
+                                          "(better/similar/worse) on train"},
+        "cross_validation": cv,
         "trained": {"n_records": len(records), "n_rows": len(rows),
                     "n_train_rows": len(train_rows), "n_dev_rows": len(dev_rows),
+                    "n_train_families": len({r["family"] for r in train_rows}),
+                    "n_dev_families": len({r["family"] for r in dev_rows}),
                     "splits": "family-level, deterministic (agent_b/scripts/splits.py)"},
     }
     from agent_b.scripts import decide

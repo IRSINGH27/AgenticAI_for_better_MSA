@@ -6,6 +6,7 @@ row (only whole columns are dropped).  No realignment, no residue moves.
 `agent_b/tests/test_column_subset.py` checks this for every trimmer.
 """
 import os
+import re
 import pathlib
 import tempfile
 
@@ -113,10 +114,21 @@ def bmge_default(alignment_text: str) -> str:
                 pass
 
 
+ESM_ACTION_RE = re.compile(r"^esm_trim_g(\d+)_q(\d+)$")
+
+
 def esm_trim(alignment_text: str, fasta_text: str = "") -> str:
     """ESM column trimmer (Phase 5) — delegate to the ESM trimmer module."""
     from .esm_trimmer import trim_columns
     return trim_columns(alignment_text, fasta_text)
+
+
+def esm_trim_params(action: str):
+    """('esm_trim_g30_q10') -> (gap_threshold=0.30, importance_quantile=0.10)."""
+    m = ESM_ACTION_RE.match(action or "")
+    if not m:
+        return None
+    return (int(m.group(1)) / 100.0, int(m.group(2)) / 100.0)
 
 
 TRIMMERS = {
@@ -139,7 +151,16 @@ def apply(action: str, alignment_text: str, fasta_text: str = "") -> str:
     if fn is None:
         return alignment_text
     try:
-        out = fn(alignment_text, fasta_text) if action == ESM_TRIM else fn(alignment_text)
+        params = esm_trim_params(action)
+        if params:                       # parameterised ESM variant
+            from .esm_trimmer import trim_columns
+            out = trim_columns(alignment_text, fasta_text,
+                               gap_threshold=params[0],
+                               importance_quantile=params[1])
+        elif action == ESM_TRIM:
+            out = fn(alignment_text, fasta_text)
+        else:
+            out = fn(alignment_text)
     except Exception:  # noqa: BLE001
         return alignment_text
     if not out:

@@ -168,6 +168,57 @@ def main() -> int:
                 f"{orc['dlnl_site']} | {orc['columns_removed_pct']} | "
                 f"{orc['runtime_s']} | {orc['failures']} | - |")
 
+    # ---------- statistics: family-level, cluster bootstrap, Wilcoxon + Holm
+    from agent_b.scripts import stats, thresholds as th
+    trows = th.tree_deltas(records)
+    fam_diffs = {}
+    for action, per in stats.family_differences(trows, "d_recovery").items():
+        fam_diffs[action] = [per[f] for f in sorted(per)]
+    boot = {a: stats.cluster_bootstrap_ci({f: [v] for f, v in
+                                          stats.family_differences(
+                                              trows, "d_recovery")[a].items()})
+            for a in fam_diffs}
+    pvals = {a: stats.wilcoxon_signed_rank(v) for a, v in fam_diffs.items()}
+    adj = stats.holm(pvals)
+    sd_by_action = {}
+    for a, per in stats.family_differences(trows, "d_recovery").items():
+        vals = list(per.values())
+        sd_by_action[a] = statistics.stdev(vals) if len(vals) > 1 else 0.0
+    n_fam = len({r["family"] for r in trows})
+    mdd = {a: stats.minimum_detectable_difference(sd, n_fam)
+           for a, sd in sd_by_action.items()}
+
+    lines += ["", "## Statistics (family-level: replicates are clustered, so the "
+              "family is the unit of analysis)", "",
+              f"- families in this report: **{n_fam}**",
+              f"- minimum detectable difference at 95 % power with {n_fam} "
+              f"families: "
+              + ", ".join(f"{a} {v:.4f}" for a, v in mdd.items() if v),
+              "",
+              "| action | Δ recovery (mean) | 95 % CI (cluster bootstrap) | "
+              "median Δ | Wilcoxon p | p (Holm) | rank-biserial | Cliff's δ |",
+              "|---|---|---|---|---|---|---|---|"]
+    for action in sorted(fam_diffs):
+        vals = fam_diffs[action]
+        mean, lo, hi = boot[action]
+        lines.append(
+            f"| `{action}` | {mean:+.4f} | [{lo:+.4f}, {hi:+.4f}] | "
+            f"{statistics.median(vals):+.4f} | "
+            f"{('%.4g' % pvals[action]) if pvals.get(action) is not None else '—'} | "
+            f"{('%.4g' % adj[action]) if adj.get(action) is not None else '—'} | "
+            f"{stats.rank_biserial(vals):+.3f} | {stats.cliffs_delta(vals):+.3f} |")
+
+    lines += ["", "## Label distribution (with Wilson 95 % intervals)", "",
+              "| action | better | similar | worse |", "|---|---|---|---|"]
+    for action in sorted({r["action"] for r in trows}):
+        sub = [r for r in trows if r["action"] == action]
+        dist = stats.label_distribution(sub)
+        cells = []
+        for lab in ("better", "similar", "worse"):
+            d = dist[lab]
+            cells.append(f"{d['n']} ({d['frac']:.0%}) [{d['ci95'][0]:.2f}, {d['ci95'][1]:.2f}]")
+        lines.append(f"| `{action}` | " + " | ".join(cells) + " |")
+
     lines += ["", "## Paired difference vs `none` (bootstrap 95 % CI)", "",
               "| action | Δ recovery | Δ dlnl/site | Δ composite |", "|---|---|---|---|"]
     base_by_case = {(r["family"], r["replicate"]): r for r in base}

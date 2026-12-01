@@ -1,7 +1,7 @@
 {
  "version": 1,
  "owner": "agent_b",
- "created": "2026-12-01T18:41:34",
+ "created": "2026-12-01T19:24:23",
  "actions": [
   "none",
   "trimal_gappyout",
@@ -14,7 +14,8 @@
  "margin": 0.0,
  "model": {
   "path": "/home/user/AI/agent_b/rag_store/outcome_models.joblib",
-  "threshold": 0.3,
+  "threshold": 0.5,
+  "rule": "threshold",
   "feature_names": [
    "gap_fraction",
    "mean_identity",
@@ -33,14 +34,58 @@
   "use_rag": false,
   "candidates_with_models": [
    "bmge_default",
-   "trimal_automated1"
+   "trimal_automated1",
+   "trimal_gappyout"
   ]
  },
+ "threshold_rule": {
+  "signal": "d_recovery",
+  "taus": {
+   "bmge_default": -0.001376,
+   "esm_trim_g30_q10": 0.0,
+   "esm_trim_g30_q25": 0.0,
+   "esm_trim_g30_q40": 0.0,
+   "esm_trim_g50_q10": 0.0,
+   "esm_trim_g50_q25": 0.0,
+   "esm_trim_g50_q40": 0.0,
+   "esm_trim_g70_q10": 0.0,
+   "esm_trim_g70_q25": 0.0,
+   "esm_trim_g70_q40": 0.0,
+   "trimal_automated1": 0.057832,
+   "trimal_gappyout": 0.057815
+  },
+  "candidates": [
+   "bmge_default",
+   "esm_trim_g30_q10",
+   "esm_trim_g30_q25",
+   "esm_trim_g30_q40",
+   "esm_trim_g50_q10",
+   "esm_trim_g50_q25",
+   "esm_trim_g50_q40",
+   "esm_trim_g70_q10",
+   "esm_trim_g70_q25",
+   "esm_trim_g70_q40",
+   "trimal_automated1",
+   "trimal_gappyout"
+  ],
+  "description": "trim candidate c only when its PREDICTED tree delta clears the learned threshold tau_c; thresholds are learned from the tree outcomes (better/similar/worse) on train"
+ },
+ "cross_validation": {
+  "n_folds": 3,
+  "n_rows": 216,
+  "trim_rate": 0.1667,
+  "d_recovery": -0.00737,
+  "ci_lo": -0.00737,
+  "ci_hi": -0.00737,
+  "families": 1
+ },
  "trained": {
-  "n_records": 40,
-  "n_rows": 200,
-  "n_train_rows": 140,
-  "n_dev_rows": 50,
+  "n_records": 24,
+  "n_rows": 312,
+  "n_train_rows": 234,
+  "n_dev_rows": 78,
+  "n_train_families": 3,
+  "n_dev_families": 1,
   "splits": "family-level, deterministic (agent_b/scripts/splits.py)"
  }
 }

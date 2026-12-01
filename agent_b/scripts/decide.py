@@ -99,6 +99,15 @@ def decide(alignment_text: str, fasta_text: str = "",
         f["llm_confidence"] = float(opinion.get("confidence", 0.0))
 
     models, threshold = _load_models(policy)
+    rule = policy.get("threshold_rule") or {}
+    if models and rule.get("taus"):
+        action, margin, reasons = _select_by_threshold(models, rule, f,
+                                                      use_rag=use_rag)
+        return {"action": action,
+                "reason": reasons,
+                "predicted_outcomes": {},
+                "threshold": margin,
+                "features": f, "confidence": "medium"}
     if not models:
         # no trained model yet -> default is `none` (never trim blind)
         return {"action": config.DEFAULT_ACTION,
@@ -122,6 +131,33 @@ def decide(alignment_text: str, fasta_text: str = "",
                        f"{threshold:.2f}; runner-up {runner_up})"),
             "predicted_outcomes": {k: round(v, 4) for k, v in outcomes.items()},
             "threshold": threshold, "features": f, "confidence": "medium"}
+
+
+def _select_by_threshold(models, rule, features, use_rag=True):
+    """The learned selection: the candidate whose PREDICTED tree delta clears
+    its learned threshold by the widest margin (otherwise `none`).
+
+    The thresholds are learned from the tree outcomes (better/similar/worse) on
+    the train families; the signal and the cost weighting are selected on dev.
+    """
+    from agent_b.scripts import thresholds as th
+    signal = rule.get("signal") or "d_recovery"
+    taus = rule.get("taus") or {}
+    candidates = rule.get("candidates") or []
+    best_action, best_margin, preds = "none", 0.0, {}
+    for action in candidates:
+        tau = taus.get(action)
+        if tau is None:
+            continue
+        pred = th.predict_delta(models, action, features, signal, use_rag=use_rag)
+        preds[action] = round(pred, 5)
+        margin = (tau - pred) if th.LOWER_IS_BETTER.get(signal) else (pred - tau)
+        if margin > best_margin:
+            best_margin, best_action = margin, action
+    reasons = (f"learned threshold rule ({signal}): "
+               f"{best_action} (margin {best_margin:+.4f}; "
+               f"predicted deltas {preds})")
+    return best_action, best_margin, reasons
 
 
 def apply_action(action: str, alignment_text: str, fasta_text: str = "") -> str:
