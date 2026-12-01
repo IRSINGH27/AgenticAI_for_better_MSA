@@ -18,7 +18,7 @@ TREE_SUFFIXES = (".nwk", ".tree", ".newick")
 
 
 def trees_root() -> pathlib.Path:
-    return config.PROJECT_ROOT / "trainingTrees"
+    return config.TREES_ROOT
 
 
 def family_dirs() -> list:
@@ -51,6 +51,21 @@ def sha256(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
+def edges_of(tree):
+    """All edges of a tree (DendroPy 5: preorder_node_iter -> node.edge)."""
+    for node in tree.preorder_node_iter():
+        if node.edge is not None:
+            yield node.edge
+
+
+def to_newick(tree) -> str:
+    """Newick string of a tree (DendroPy 5: as_string(schema='newick'))."""
+    try:
+        return tree.as_string(schema="newick")
+    except Exception:  # noqa: BLE001
+        return str(tree)
+
+
 def load_families(require_tree: bool = True) -> list:
     """All families with their tree path, sha256 and parsed tree.
 
@@ -75,8 +90,7 @@ def load_families(require_tree: bool = True) -> list:
             import dendropy
             t = dendropy.Tree.get_from_string(newick, schema="newick")
             labels = [x.label for x in t.taxon_namespace]
-            bl = [e.length for e in t.preorder_node_edges()
-                  if e.length is not None]
+            bl = [e.length for e in edges_of(t) if e.length is not None]
             info.update({"n_tips": len(labels), "tip_labels": labels,
                          "branch_lengths": {
                              "n": len(bl),

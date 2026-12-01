@@ -26,40 +26,74 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 
 from agent_b.scripts import (config, features as feat_mod, rag, simulate,  # noqa: E402
-                              tree_eval, trees)
+                              splits, tree_eval, trees)
 
 # the 5 coarse actions (the catalogue the learner scores individually)
 CANDIDATES = ["none", "trimal_gappyout", "trimal_automated1", "bmge_default",
                "esm_trim"]
 
 
+def run_agent_a(seqs_path, out_path, policy: str = "learned") -> str:
+    """Let the frozen Agent A align the simulated sequences.
+
+    `--policy learned` is deterministic (no LLM) and still uses Agent A's
+    BAliBASE-learned policy — the BAliBASE knowledge stays on Agent A's side;
+    Agent B only sees the resulting alignment.
+    """
+    import subprocess
+    here = pathlib.Path(__file__).resolve().parent.parent.parent
+    cmd = ["conda", "run", "-n", config.AI_ENV,
+           str(here / "benchmark" / "pipeline_case.py"),
+           "--fasta", str(seqs_path), "--out", str(out_path),
+           "--policy", policy]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    if r.returncode != 0 or not out_path.exists():
+        return ""
+    try:
+        payload = json.loads(out_path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return ""
+    return payload.get("alignment") or ""
+
+
 def build_records(family: str, replicate: int, scaled_newick: str,
                   threads: int = 8, epsilon: float = 0.002,
-                  n_seeds: int = 3) -> dict | None:
+                  n_seeds: int = 3, length: int = 300,
+                  indel_rate: float = 0.1, use_agent_a: bool = True) -> dict | None:
     """One record: every candidate's scores + the labels + the features."""
-    aln = simulate.simulate_alignment(scaled_newick, length=300,
-                                      indel_rate=0.1,
+    aln = simulate.simulate_alignment(scaled_newick, length=length,
+                                      indel_rate=indel_rate,
                                       seed=config.SEED + replicate)
     if not aln:
         return None
     # keep the simulated files with the family (the documented layout)
     fam = trees.ensure_skeleton(family)
     (fam / "generated_msa" / f"sim_{replicate}.afa").write_text(aln)
-    (fam / "generated_seqs" / f"sim_{replicate}.fasta").write_text(
-        simulate.strip_gaps(aln))
+    seqs_path = fam / "generated_seqs" / f"sim_{replicate}.fasta"
+    seqs_path.write_text(simulate.strip_gaps(aln))
 
-    floor = tree_eval.noise_floor(aln, scaled_newick,
+    # the trimming input is AGENT A's alignment of the simulated sequences
+    input_aln = aln
+    if use_agent_a:
+        out_json = fam / "generated_msa" / f"agentA_{replicate}.json"
+        agent_aln = run_agent_a(seqs_path, out_json)
+        if agent_aln:
+            input_aln = agent_aln
+            (fam / "generated_msa" / f"agentA_{replicate}.afa").write_text(agent_aln)
+
+    floor = tree_eval.noise_floor(input_aln, scaled_newick,
                                   seeds=tuple(range(1, n_seeds + 1)),
                                   threads=threads)
     scores = {}
     for cand in CANDIDATES:
         t0 = time.time()
-        sc = tree_eval.score_action(aln, scaled_newick, cand,
-                                    fasta_text=aln, threads=threads)
+        sc = tree_eval.score_action(input_aln, scaled_newick, cand,
+                                    fasta_text=seqs_path.read_text(),
+                                    threads=threads)
         sc["runtime_s"] = round(time.time() - t0, 2)
         scores[cand] = sc
     labels = tree_eval.label_candidates(scores, epsilon=epsilon, floor=floor)
-    f = feat_mod.alignment_features(aln)
+    f = feat_mod.alignment_features(input_aln)
     rec = {
         "family": family,
         "replicate": replicate,
@@ -82,7 +116,11 @@ def main() -> int:
     ap.add_argument("--indel-rate", type=float, default=0.1)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--epsilon", type=float, default=0.002)
-    ap.add_argument("--split", default="train", choices=["train", "dev", "test"])
+    ap.add_argument("--split", default="auto",
+                    choices=["auto", "train", "dev", "test"],
+                    help="auto = family-level split (deterministic)")
+    ap.add_argument("--no-agent-a", action="store_true",
+                    help="trim the simulated MSA directly (skips Agent A)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -95,8 +133,11 @@ def main() -> int:
               "(see trainingTrees/README.md) — nothing to do")
         return 0
 
+    split_of = splits.assign([f["family"] for f in fams])
     print(f"families: {len(fams)} | replicates: {args.replicates} | "
           f"candidates: {len(CANDIDATES)}")
+    print("family splits: " + ", ".join(
+        f"{k}:{v}" for k, v in sorted(split_of.items())))
     n_written = 0
     for f in fams:
         fam = f["family"]
@@ -109,7 +150,7 @@ def main() -> int:
             print(f"  {fam}: cannot parse tree ({e}) -> skipped")
             continue
         scaled = simulate.scale_tree(t, 1.0)
-        scaled_newick = scaled.newick
+        scaled_newick = trees.to_newick(scaled)
         trees.write_scaled_tree(fam, scaled_newick)
         for rep in range(args.replicates):
             if args.dry_run:
@@ -117,11 +158,14 @@ def main() -> int:
                       f"{len(CANDIDATES)} candidates")
                 continue
             rec = build_records(fam, rep, scaled_newick,
-                                threads=args.threads, epsilon=args.epsilon)
+                                threads=args.threads, epsilon=args.epsilon,
+                                length=args.length, indel_rate=args.indel_rate,
+                                use_agent_a=not args.no_agent_a)
             if rec is None:
                 print(f"  {fam} rep{rep}: simulation failed -> skipped")
                 continue
-            rec["split"] = args.split
+            rec["split"] = (split_of[fam] if args.split == "auto"
+                             else args.split)
             rag.add_observation(rec)
             n_written += 1
             labs = [r["label"] for r in rec["results"]]

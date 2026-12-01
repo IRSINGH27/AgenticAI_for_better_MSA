@@ -15,11 +15,12 @@ import random
 import tempfile
 
 from . import config, env
+from .trees import edges_of as _edges, to_newick
 
 
 def scale_tree(tree, factor: float):
     """Scale all branch lengths by `factor` (dendropy)."""
-    for edge in tree.preorder_node_edges():
+    for edge in _edges(tree):
         edge.length = (edge.length or 0.0) * factor
     return tree
 
@@ -41,7 +42,7 @@ def expected_substitutions(tree, alignment_length: int, threshold: float = 1.0):
     """Collapse internal branches whose expected substitutions are < threshold."""
     import dendropy
     t = tree.copy()
-    for edge in t.preorder_node_edges():
+    for edge in _edges(t):
         if edge.is_terminal():
             continue
         if (edge.length or 0.0) * alignment_length < threshold:

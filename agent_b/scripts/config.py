@@ -15,7 +15,12 @@ RAG_DIR = pathlib.Path(os.environ.get("AGENTB_RAG_DIR") or (AGENT_B_DIR / "rag_s
 POLICY_FILE = pathlib.Path(os.environ.get("AGENTB_POLICY")
                            or (PROJECT_ROOT / "knowledge" / "sim_trim_policy.json"))
 
+# the tree folder (overridable so the dry run can use a scratch directory)
+TREES_ROOT = pathlib.Path(os.environ.get("AGENTB_TREES_ROOT")
+                           or (PROJECT_ROOT / "trainingTrees"))
+
 # the conda env that holds the binaries (iqtree, bmge, trimal, mafft, muscle)
+AI_ENV = os.environ.get("AGENTB_AI_ENV") or "AI"
 TOOL_ENV = os.environ.get("AGENTB_TOOL_ENV") or "seqTools"
 
 # ESM device: "" -> auto (GPU if it fits, else CPU), or "cuda" / "cpu"

@@ -89,3 +89,6 @@ trainingTrees/*/generated_msa/*
 trainingTrees/*/generated_seqs/
 !trainingTrees/*/*/.gitkeep
 *.afa
+
+# Agent B RAG store: regenerable training records (not committed)
+agent_b/rag_store/*.jsonl

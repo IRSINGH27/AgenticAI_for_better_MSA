@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Phase 6 — the end-to-end report.
+
+Rows
+  none                      the untrimmed alignment (baseline)
+  <candidate>               each fixed trimming strategy (the "automatic" baselines)
+  selection                 Agent B's learned selection (decide())
+  oracle                    the best candidate per case (headroom)
+
+Columns
+  n, split recovery, normalized RF, d_mantel, composite (sqrt(nRF*d_mantel)),
+  dlnl/site vs none, % columns removed, runtime, failures
+  + paired bootstrap 95 % CI of the difference vs `none`
+  + the better/similar/worse distribution per candidate
+
+Everything is tree-based: the labels come from the generating tree of a
+simulated alignment, never from BAliBASE.
+"""
+import argparse
+import json
+import pathlib
+import random
+import statistics
+import sys
+from datetime import datetime
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent))
+
+from agent_b.scripts import config, rag, splits  # noqa: E402
+
+
+def _bootstrap_ci(values, n_boot=2000, seed=config.SEED):
+    """Paired bootstrap CI of the mean (percentile method)."""
+    if not values:
+        return (None, None)
+    rng = random.Random(seed)
+    n = len(values)
+    means = []
+    for _ in range(n_boot):
+        means.append(sum(rng.choice(values) for _ in range(n)) / n)
+    means.sort()
+    lo = means[int(0.025 * n_boot)]
+    hi = means[int(0.975 * n_boot)]
+    return (round(lo, 6), round(hi, 6))
+
+
+def load_records():
+    recs = rag.load_observations()
+    for r in recs:
+        r["split"] = splits.split_of_family(r.get("family") or "")
+    return recs
+
+
+def metric_rows(records, split=None):
+    """Per (case, action) metrics, optionally restricted to one split."""
+    out = []
+    for rec in records:
+        if split and rec.get("split") != split:
+            continue
+        base = next((x for x in rec["results"] if x["action"] == "none"), None)
+        for res in rec["results"]:
+            row = {
+                "family": rec.get("family"), "replicate": rec.get("replicate"),
+                "split": rec.get("split"), "action": res["action"],
+                "label": res.get("label"),
+                "nrf": res.get("nrf"), "d_mantel": res.get("d_mantel"),
+                "composite": res.get("composite_strict", res.get("composite")),
+                "ari": res.get("ari"),
+                "split_recovery": res.get("split_recovery"),
+                "dlnl_site": res.get("dlnl_site"),
+                "columns_removed_pct": res.get("columns_removed_pct"),
+                "runtime_s": res.get("runtime_s"),
+                "failed": res.get("failed"),
+            }
+            out.append(row)
+    return out
+
+
+def oracle_rows(rows):
+    """Per case: the best candidate by the primary signal (the ceiling)."""
+    by_case = {}
+    for r in rows:
+        by_case.setdefault((r["family"], r["replicate"]), []).append(r)
+    out = []
+    for key, group in by_case.items():
+        ok = [g for g in group if not g["failed"]]
+        if not ok:
+            continue
+        best = max(ok, key=lambda g: (g.get("dlnl_site") or -9e9))
+        out.append({**best, "action": "oracle"})
+    return out
+
+
+def summarise(rows, label=""):
+    if not rows:
+        return None
+    def mean(key):
+        vals = [r[key] for r in rows if r.get(key) is not None]
+        return round(statistics.mean(vals), 4) if vals else None
+    labels = [r["label"] for r in rows if r.get("label")]
+    dist = {c: labels.count(c) for c in ("better", "similar", "worse")} if labels else {}
+    return {
+        "n": len(rows),
+        "split_recovery": mean("split_recovery"),
+        "nrf": mean("nrf"),
+        "d_mantel": mean("d_mantel"),
+        "composite": mean("composite"),
+        "ari": mean("ari"),
+        "dlnl_site": mean("dlnl_site"),
+        "columns_removed_pct": mean("columns_removed_pct"),
+        "runtime_s": mean("runtime_s"),
+        "failures": sum(1 for r in rows if r.get("failed")),
+        "labels": dist,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--split", default="", help="restrict to one split")
+    ap.add_argument("--out", default=str(config.REPORTS_DIR / "phase6_report.md"))
+    args = ap.parse_args()
+
+    records = load_records()
+    if not records:
+        print(f"no records in {rag.store_path()} — run label_dataset.py first")
+        return 1
+    rows = metric_rows(records, args.split or None)
+    actions = sorted({r["action"] for r in rows})
+    by_action = {a: [r for r in rows if r["action"] == a] for a in actions}
+    base = by_action.get("none", [])
+
+    lines = [
+        "# Agent B — Phase 6 report (tree-based end-to-end)",
+        "",
+        f"**Date:** {datetime.now().isoformat(timespec='seconds')}  ",
+        f"**Records:** {len(records)} | **split filter:** {args.split or 'all'}  ",
+        f"**Source:** {rag.store_path()}",
+        "",
+        "## Per strategy",
+        "",
+        "| action | n | recovery | nRF | d_mantel | composite | ARI | dlnl/site | "
+        "% cols removed | sec | failures | better/similar/worse |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for a in actions:
+        s = summarise(by_action[a])
+        dist = s["labels"]
+        lines.append(
+            f"| `{a}` | {s['n']} | {s['split_recovery']} | {s['nrf']} | "
+            f"{s['d_mantel']} | {s['composite']} | {s['ari']} | "
+            f"{s['dlnl_site']} | {s['columns_removed_pct']} | "
+            f"{s['runtime_s']} | {s['failures']} | "
+            f"{dist.get('better',0)}/{dist.get('similar',0)}/{dist.get('worse',0)} |")
+    orc = summarise(oracle_rows(rows))
+    if orc:
+        lines.append(
+            f"| `oracle` | {orc['n']} | {orc['split_recovery']} | {orc['nrf']} | "
+            f"{orc['d_mantel']} | {orc['composite']} | {orc['ari']} | "
+            f"{orc['dlnl_site']} | {orc['columns_removed_pct']} | "
+            f"{orc['runtime_s']} | {orc['failures']} | - |")
+
+    lines += ["", "## Paired difference vs `none` (bootstrap 95 % CI)", "",
+              "| action | Δ recovery | Δ dlnl/site | Δ composite |", "|---|---|---|---|"]
+    base_by_case = {(r["family"], r["replicate"]): r for r in base}
+    for a in actions:
+        if a == "none":
+            continue
+        d_rec, d_ll, d_comp = [], [], []
+        for r in by_action[a]:
+            b = base_by_case.get((r["family"], r["replicate"]))
+            if not b or r.get("failed") or b.get("failed"):
+                continue
+            if r.get("split_recovery") is not None and b.get("split_recovery") is not None:
+                d_rec.append(r["split_recovery"] - b["split_recovery"])
+            if r.get("dlnl_site") is not None and b.get("dlnl_site") is not None:
+                d_ll.append(r["dlnl_site"] - b["dlnl_site"])
+            if r.get("composite") is not None and b.get("composite") is not None:
+                d_comp.append(r["composite"] - b["composite"])
+        lines.append(f"| `{a}` | {_ci(d_rec)} | {_ci(d_ll)} | {_ci(d_comp)} |")
+
+    lines += ["", "## Reading the table", "",
+              "- lower is better for nRF / d_mantel / composite; **higher** is better "
+              "for recovery, ARI and dlnl/site",
+              "- `oracle` is the per-case best candidate (the headroom); if `none` "
+              "matches it, trimming does not help on this data and the report says so",
+              "- the labels (better/similar/worse) come from the tree outcome, not "
+              "from alignment scores",
+              ""]
+    out = pathlib.Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines))
+    print("\n".join(lines))
+    print(f"\nwrote {out}")
+    return 0
+
+
+def _ci(values):
+    if not values:
+        return "-"
+    lo, hi = _bootstrap_ci(values)
+    mean = statistics.mean(values)
+    return f"{mean:+.4f} [{lo:+.4f}, {hi:+.4f}]"
+
+
+if __name__ == "__main__":
+    sys.exit(main())
