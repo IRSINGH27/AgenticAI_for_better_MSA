@@ -1,6 +1,6 @@
 # Agent B — training-tree assembly
 
-**Date:** 2026-12-01T19:01:05  
+**Date:** 2026-12-01T20:05:04  
 **Source:** Open_Orthobench (davidemms/Open_Orthobench), master (local copy in `agent_b/data/`)  
 **Usable families:** 57 | **assembled (pilot):** 57
 

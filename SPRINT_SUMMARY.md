@@ -305,17 +305,23 @@ ARI, split recovery, and the fixed-topology log-likelihood (`iqtree2 -te`) as th
 baseline (both signals must agree; the band is the seed-to-seed noise floor; no
 Mantel p-value, which is invalid for trees).
 
-**Pilot result (tree-based, Open_Orthobench, 20 families / 40 records):** the
-trimmers remove 66-72 % of the columns and the generating topology's likelihood
-drops with them (Δ lnL/site −11…−19); `trimal_automated1` and `bmge_default` are
-significantly worse in split recovery (CI excludes 0), the other two are neutral
-there but negative in likelihood. The learned selection answers **`none` for 40/40
-cases** — the correct verdict, learned rather than hard-coded. Per-case oracle
-headroom: +0.0194 recovery.
+**Final result (tree-based, Open_Orthobench, 57 families / 360 records / 13
+candidates):** the thresholds are learned from the **tree outcomes**
+(better/similar/worse against the untrimmed baseline) and the rule selects `none`
+on 354/355 cases. Every trimmer that changes the tree makes it significantly
+worse — `bmge_default` −0.0711 [−0.0944, −0.0491] (Holm p = 3.8e-07),
+`trimal_automated1` −0.0454 (p = 1.0e-06), `trimal_gappyout` −0.0123
+(p = 9.5e-04); the 9 ESM-threshold variants never change the tree. The minimum
+detectable difference at 95 % power with 60 families is 0.0096–0.033, so the
+harmful effects are 1.3–7× the detectable size. Held-out test (7 families, scored
+once): `none` on all 504 rows; BMGE −0.0957 [−0.1622, −0.0436], p = 0.016. The
+per-case oracle headroom is **+0.0310** recovery — real headroom, but no trimmer
+exposes it in a way the observables can predict.
 
-Phase 1 (tree validation) and the pilot are done; the trees come from
-Open_Orthobench (ortholog families, trees' own rates — the ortholog regime, not the
-BAliBASE/SABRE regime). Agent B's branch: `feat/agent-b-trimmer`.
+Everything runs from one command: `python agent_b/scripts/run_workflow.py --all`
+(fetch → assemble → validate → labels → train → labels-test → evaluate → report),
+staged and resumable, with the test families labelled only after the model is
+frozen. Agent B's branch: `feat/agent-b-trimmer`.
 
 ## 11. Reproduce
 

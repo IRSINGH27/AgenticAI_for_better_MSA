@@ -196,7 +196,7 @@ def main() -> int:
               + ", ".join(f"{a} {v:.4f}" for a, v in mdd.items() if v),
               "",
               "| action | Δ recovery (mean) | 95 % CI (cluster bootstrap) | "
-              "median Δ | Wilcoxon p | p (Holm) | rank-biserial | Cliff's δ |",
+              "median Δ | Wilcoxon p | p (Holm) | rank-biserial | sign dominance |",
               "|---|---|---|---|---|---|---|---|"]
     for action in sorted(fam_diffs):
         vals = fam_diffs[action]
@@ -206,7 +206,7 @@ def main() -> int:
             f"{statistics.median(vals):+.4f} | "
             f"{('%.4g' % pvals[action]) if pvals.get(action) is not None else '—'} | "
             f"{('%.4g' % adj[action]) if adj.get(action) is not None else '—'} | "
-            f"{stats.rank_biserial(vals):+.3f} | {stats.cliffs_delta(vals):+.3f} |")
+            f"{stats.rank_biserial(vals):+.3f} | {stats.sign_dominance(vals):+.3f} |")
 
     lines += ["", "## Label distribution (with Wilson 95 % intervals)", "",
               "| action | better | similar | worse |", "|---|---|---|---|"]

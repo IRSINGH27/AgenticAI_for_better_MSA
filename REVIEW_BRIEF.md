@@ -305,28 +305,38 @@ BAliBASE. Its metric layer (`agent_b/scripts/tree_eval.py`):
   dendrograms). The *statistic* is used as a score; significance comes from the
   noise floor + paired bootstrap CIs.
 
-## 5d. Agent B's pilot result (and what a reviewer should challenge)
+## 5d. Agent B's final result (and what a reviewer should challenge)
 
-20 Open_Orthobench families, 40 records, everything tree-based:
+57 Open_Orthobench families, 360 records, 13 candidates, everything tree-based;
+thresholds learned from the tree outcomes (better/similar/worse vs the untrimmed
+baseline), signal selected on dev, test families scored once.
 
-- the trimmers remove **66-72 %** of the columns; the generating topology's
-  likelihood drops with them (Δ lnL/site −11…−19); `trimal_automated1` and
-  `bmge_default` are significantly worse in split recovery (CI excludes 0),
-  `trimal_gappyout`/`esm_trim` are neutral there but negative in likelihood
-- the learned selection answers **`none` for 40/40 cases**
-- per-case oracle headroom: **+0.0194** split recovery
+- the learned rule selects **`none` on 354/355 cases**
+- every trimmer that changes the tree is **significantly worse**:
+  `bmge_default` −0.0711 [−0.0944, −0.0491] (Holm p = 3.8e-07),
+  `trimal_automated1` −0.0454 (p = 1.0e-06), `trimal_gappyout` −0.0123
+  (p = 9.5e-04); the 9 ESM-threshold variants never change the tree (0.000)
+- MDD at 95 % power with 60 families: 0.0096–0.033 → the harmful effects are
+  1.3–7× the detectable size, so this is a powered negative result
+- held-out test (7 families, 504 rows, scored once): `none` everywhere; BMGE
+  −0.0957 [−0.1622, −0.0436], p = 0.016
+- per-case oracle headroom **+0.0310** split recovery
 
-Points to challenge: (1) the pilot covers the **ortholog** regime (identity
-0.13-0.82), not the BAliBASE/SABRE regime (~0.27-0.31) — the trimming verdict may
-not transfer; (2) the **per-site** log-likelihood is compared across alignments with
-different column counts, which is not strictly comparable (gap-only columns are
-treated differently by IQ-TREE) — the topology-based composite is the more robust
-signal; (3) the ESM trimmer removed **0 %** of the columns here (its rule is too
-conservative for this regime); (4) the outcome models for `none`, `esm_trim` and
-`trimal_gappyout` could not be fitted at all (uniform labels) — so the agent can only
-ever choose between `trimal_automated1` and `bmge_default`, both harmful on average;
-a reviewer should ask whether a different labelling threshold or a finer band
-structure would produce a usable signal.
+Points to challenge: (1) the regime is **ortholog** (identity 0.13–0.82), not the
+BAliBASE/SABRE regime (~0.27–0.31) — the verdict may not transfer; (2) the
+**per-site** log-likelihood is compared across alignments with different column
+counts, which is not strictly comparable (gap-only columns are handled
+differently by IQ-TREE) — the topology-based composite is the more robust signal,
+and the `d_lnl` signal was the one selected on dev, so a reviewer should ask
+whether `d_recovery` should be forced instead; (3) the 9 ESM variants are all
+degenerate (they remove 0–10 % of the columns and never move the tree), so the
+"learned ESM thresholds" are untested in practice — a gentler ESM rule (or one
+scored on *columns kept* rather than on the tree) is the obvious next step;
+(4) the rule that won on dev is "never trim" — statistically indistinguishable
+from a hard-coded `none`, so a reviewer should ask whether the observable
+features can carry *any* signal at all (the action tree's dev accuracy is 0.53);
+(5) the label rule uses the seed-to-seed noise floor, which is a *within-alignment*
+band; a reviewer may prefer a family-level or cross-family band.
 
 ## 6. Independent dataset: SABRE (SABMark v1.65-derived) — TEST ONLY
 

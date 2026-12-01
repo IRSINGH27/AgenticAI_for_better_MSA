@@ -1,0 +1,22 @@
+2026-12-01T20:05:02 [assemble] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/build_training_trees.py --all
+2026-12-01T20:05:04 [assemble] done
+2026-12-01T20:05:04 [validate] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/phase1_validate.py
+2026-12-01T20:05:04 [validate] done
+2026-12-01T20:05:04 [workflow] finished in 2s
+2026-12-01T20:55:57 [labels-test] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/label_dataset.py --replicates 6 --length 300 --threads 2 --workers 8 --splits test
+2026-12-01T21:11:00 [labels-test] done
+2026-12-01T21:11:00 [workflow] finished in 904s
+2026-12-01T21:11:20 [evaluate] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/evaluate_selection.py
+2026-12-01T21:11:20 [evaluate] FAILED rc=1 (see /home/user/AI/agent_b/results/workflow/evaluate.log)
+2026-12-01T21:11:34 [evaluate] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/evaluate_selection.py
+2026-12-01T21:11:35 [evaluate] FAILED rc=1 (see /home/user/AI/agent_b/results/workflow/evaluate.log)
+2026-12-01T21:11:47 [evaluate] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/evaluate_selection.py
+2026-12-01T21:11:48 [evaluate] done
+2026-12-01T21:11:48 [report] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/report_phase6.py
+2026-12-01T21:11:59 [report] done
+2026-12-01T21:11:59 [workflow] finished in 12s
+2026-12-01T21:12:34 [evaluate] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/evaluate_selection.py
+2026-12-01T21:12:35 [evaluate] done
+2026-12-01T21:12:35 [report] -> /home/user/miniforge3/envs/seqTools/bin/python /home/user/AI/agent_b/scripts/report_phase6.py
+2026-12-01T21:12:46 [report] done
+2026-12-01T21:12:46 [workflow] finished in 12s

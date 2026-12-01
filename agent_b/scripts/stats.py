@@ -125,12 +125,20 @@ def rank_biserial(diffs):
     return round((r_plus - r_minus) / (r_plus + r_minus), 4) if (r_plus + r_minus) else 0.0
 
 
-def cliffs_delta(diffs):
-    """Cliff's delta for the paired differences."""
-    gt = sum(1 for a in diffs for b in diffs if a > b)
-    lt = sum(1 for a in diffs for b in diffs if a < b)
-    n = len(diffs)
-    return round((gt - lt) / (n * n), 4) if n else 0.0
+def sign_dominance(diffs):
+    """Sign-based dominance of paired differences: (n_pos - n_neg) / n.
+
+    Cliff's delta is defined for TWO INDEPENDENT groups; applied to a paired
+    difference list it always yields 0 (every unequal pair counts once in each
+    direction).  For paired data the matching effect sizes are the
+    rank-biserial correlation and this sign dominance.
+    """
+    d = [x for x in diffs if x != 0]
+    if not d:
+        return 0.0
+    pos = sum(1 for x in d if x > 0)
+    neg = sum(1 for x in d if x < 0)
+    return round((pos - neg) / len(diffs), 4)
 
 
 def minimum_detectable_difference(sd, n_families, alpha=0.05, power=0.80):

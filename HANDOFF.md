@@ -337,13 +337,26 @@ User FASTA File
 | phase | work | state |
 |---|---|---|
 | 0 | repo inspection, Agent A discovery, tool verification | **done** (`agent_b/reports/phase0_plan.md`) |
-| 1 | tree-folder validation (stop & ask if <10 independent families) | **waiting** — the tree folder has not been provided yet |
+| 1 | tree-folder validation (stop & ask if <10 independent families) | **done** — 57 usable Open_Orthobench families, 0 parse failures, 0 duplicates (`agent_b/reports/phase1_trees.md`) |
 | 2 | `agent_b/` skeleton + the gating tests (column subset, import boundary, do-nothing, split leakage) | **done** (`agent_b/reports/phase2_report.md`, 16 passed / 1 skipped) |
-| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **machinery done + dry-run validated** (`agent_b/reports/phase3_dryrun.md`); the real pilot waits for the trees |
+| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **done** — machinery + real pilot (`agent_b/reports/phase3_metrics.md`, `phase3_dryrun.md`) |
 | 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
-| 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); the learned importance model is Phase 6 |
-| 6 | train (with/without RAG), margin tuned on dev, test once, end-to-end report | waits for the trees |
+| 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
+| 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 57 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
 
+- **Final result (Agent B, 57 Open_Orthobench families, 360 records, 13 candidates)**:
+  the thresholds are learned from the **tree outcomes** (better/similar/worse vs the
+  untrimmed baseline) and the rule selects `none` on 354/355 cases. Every trimmer
+  that changes the tree makes it significantly worse — `bmge_default` -0.0711
+  [-0.0944,-0.0491] (Holm p=3.8e-07), `trimal_automated1` -0.0454 (p=1.0e-06),
+  `trimal_gappyout` -0.0123 (p=9.5e-04); the ESM variants never change the tree.
+  MDD at 95 % power with 60 families is 0.0096-0.033, so the harmful effects are
+  1.3-7x the detectable size. Held-out test (7 families, scored once): `none` on
+  all 504 rows; BMGE -0.0957 [(-0.1622,-0.0436)], p=0.016. Per-case oracle
+  headroom **+0.0310** — real headroom, but no trimmer exposes it in a learnable way.
+- **Workflow**: `agent_b/scripts/run_workflow.py --all` (staged, resumable:
+  fetch -> assemble -> validate -> labels -> train -> labels-test -> evaluate ->
+  report), with the test families labelled only after the model is frozen.
 - **Env**: everything in the `seqTools` conda env (`agent_b/env/agentb_env.yml`):
   iqtree 2.4.0, bmge 1.12 (+JRE), trimal, dendropy 5.1.3, scikit-learn 1.9.1,
   biopython, pytest, torch 2.15.0+cu132, transformers 5.7.0, requests

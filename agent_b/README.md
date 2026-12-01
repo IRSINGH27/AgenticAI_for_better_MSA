@@ -192,26 +192,53 @@ The unit of analysis is the **family** (replicates are clustered):
 - nested CV over the train families (models *and* thresholds re-fitted per fold) so
   the headline estimate is not optimistic
 
-## 8. Phases
+## 8. Final results (57 Open_Orthobench families, 360 records, 13 candidates)
+
+**Setup**: 57 usable families (10–200 tips, expected identity ≥ 0.10), split
+train 39 / dev 14 / test 7 (deterministic, family-level), 6 replicates per
+family (360 records × 13 candidates), thresholds learned from the **tree
+outcomes** (better/similar/worse vs the untrimmed baseline).
+
+**The learned rule** selects `none` on **354/355 cases** — the honest verdict:
+trimming does not help tree accuracy here.
+
+| candidate | Δ split recovery (family-level) | 95 % CI (cluster bootstrap) | Wilcoxon p | p (Holm) | sign dominance |
+|---|---|---|---|---|---|
+| `bmge_default` | −0.0711 | [−0.0944, −0.0491] | 1.3e-07 | 3.8e-07 | −0.667 |
+| `trimal_automated1` | −0.0454 | [−0.0602, −0.0305] | 5.2e-07 | 1.0e-06 | −0.757 |
+| `trimal_gappyout` | −0.0123 | [−0.0190, −0.0058] | 9.5e-04 | 9.5e-04 | −0.507 |
+| `esm_trim_g{30,50,70}_q{10,25,40}` | ±0.0000 | [0, 0] | — | — | 0.000 |
+
+- **Minimum detectable difference** at 95 % power with 60 families: 0.0096–0.033 → the
+  harmful effects are 1.3–7× the detectable size, so the conclusion is well powered
+- **Held-out test families** (7, scored once): the rule selected `none` on all 504
+  rows → Δ 0.0000; on the same families `bmge_default` is −0.0957 [−0.1622, −0.0436],
+  p = 0.016
+- **Per-case oracle headroom**: **+0.0310** Δ split recovery — real headroom exists,
+  but no trimmer exposes it in a way the observables can predict
+- The ESM variants never change the tree (they remove 0–10 % of the columns) → they
+  carry no signal, which is why their outcome models cannot even be fitted
+
+## 9. Phases
 
 | phase | state |
 |---|---|
 | 0 tools + plan | **done** (`reports/phase0_plan.md`) |
-| 1 tree validation | **ready** — run `python agent_b/scripts/phase1_validate.py` once the trees are in (stops and asks if <10 independent families) |
+| 1 tree validation | **done** — 57 usable families, 0 parse failures, 0 duplicates (`reports/phase1_trees.md`) |
 | 2 skeleton + gating tests | **done** (`reports/phase2_report.md`) |
-| 3 evaluator + labels | metric layer **done** (`reports/phase3_metrics.md`); the real pilot waits for the trees |
+| 3 evaluator + labels | **done** — metric layer (`reports/phase3_metrics.md`) + 360 real labels |
 | 4 trimmer wrappers | **done** (trimAl ×2, BMGE, ESM) |
-| 5 ESM trimmer | **done** + validated on real data (`reports/phase5_esm_trimmer.md`); the *learned* importance is Phase 6 |
-| 6 train + report | waits for the trees |
+| 5 ESM trimmer | **done** + validated on real data (`reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
+| 6 train + report | **done** — thresholds learned from the tree outcomes, nested CV, one-shot test, full statistics (`reports/phase6_report.md`, `phase6_test_evaluation.md`); verdict: do not trim |
 
-## 9. Memory policy (4 GB GPU)
+## 10. Memory policy (4 GB GPU)
 
 - Agent A is finished → its `llama3` stays unloaded (`ollama stop llama3`)
 - Agent B's `qwen3.5:4b` is called with `keep_alive: 0` → released right after
   each call, so the GPU is free for ESM-2 in between (`scripts/memory.py`)
 - ESM falls back to CPU when the GPU is busy (`MSA_ESM_DEVICE=cpu`)
 
-## 10. Rules the tests enforce
+## 11. Rules the tests enforce
 
 - every trimmer returns a **column subset** (no residue moves, no realignment)
 - Agent B imports **no** Agent A decision module and never reads

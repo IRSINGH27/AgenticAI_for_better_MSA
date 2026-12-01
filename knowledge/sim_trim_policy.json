@@ -1,7 +1,7 @@
 {
  "version": 1,
  "owner": "agent_b",
- "created": "2026-12-01T19:24:23",
+ "created": "2026-12-01T20:55:48",
  "actions": [
   "none",
   "trimal_gappyout",
@@ -39,9 +39,9 @@
   ]
  },
  "threshold_rule": {
-  "signal": "d_recovery",
+  "signal": "d_lnl",
   "taus": {
-   "bmge_default": -0.001376,
+   "bmge_default": 0.177141,
    "esm_trim_g30_q10": 0.0,
    "esm_trim_g30_q25": 0.0,
    "esm_trim_g30_q40": 0.0,
@@ -51,8 +51,8 @@
    "esm_trim_g70_q10": 0.0,
    "esm_trim_g70_q25": 0.0,
    "esm_trim_g70_q40": 0.0,
-   "trimal_automated1": 0.057832,
-   "trimal_gappyout": 0.057815
+   "trimal_automated1": -0.612724,
+   "trimal_gappyout": -0.883709
   },
   "candidates": [
    "bmge_default",
@@ -71,21 +71,21 @@
   "description": "trim candidate c only when its PREDICTED tree delta clears the learned threshold tau_c; thresholds are learned from the tree outcomes (better/similar/worse) on train"
  },
  "cross_validation": {
-  "n_folds": 3,
-  "n_rows": 216,
-  "trim_rate": 0.1667,
-  "d_recovery": -0.00737,
-  "ci_lo": -0.00737,
-  "ci_hi": -0.00737,
+  "n_folds": 5,
+  "n_rows": 2808,
+  "trim_rate": 0.0043,
+  "d_recovery": -0.021175,
+  "ci_lo": -0.021175,
+  "ci_hi": -0.021175,
   "families": 1
  },
  "trained": {
-  "n_records": 24,
-  "n_rows": 312,
-  "n_train_rows": 234,
-  "n_dev_rows": 78,
-  "n_train_families": 3,
-  "n_dev_families": 1,
+  "n_records": 318,
+  "n_rows": 4134,
+  "n_train_rows": 3042,
+  "n_dev_rows": 1092,
+  "n_train_families": 39,
+  "n_dev_families": 14,
   "splits": "family-level, deterministic (agent_b/scripts/splits.py)"
  }
 }

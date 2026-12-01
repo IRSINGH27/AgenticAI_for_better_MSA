@@ -1,0 +1,16 @@
+proteome sources: 17 species (17 primary + 17 full) | tight trees: 70
+usable families: 57 | pilot: 57
+species with sequences: 17 | records: 350451
+# Agent B — training-tree assembly
+
+**Date:** 2026-12-01T20:05:04  
+**Source:** Open_Orthobench (davidemms/Open_Orthobench), master (local copy in `agent_b/data/`)  
+**Usable families:** 57 | **assembled (pilot):** 57
+
+Filters: min_tips=10, max_tips=200, min_expected_identity=0.1 — the trees keep their **own rates** (no rescaling).
+
+| family | tips | expected identity | sequences | tips w/o seq | seq w/o tip |
+|---|---|---|---|---|---|
+| RefOG056 | 11 | 0.195 | 11 | 0 | 0 |
+| RefOG004 | 12 | 0.557 | 12 | 0 | 0 |
+... wrote /home/user/AI/agent_b/reports/build_training_trees.md and /home/user/AI/agent_b/reports/build_training_trees.json

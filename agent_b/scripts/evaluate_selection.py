@@ -68,6 +68,13 @@ def main() -> int:
     for action, per in stats.family_differences(trows, "d_recovery").items():
         base_diffs[action] = list(per.values())
 
+    if mean is not None:
+        recovery_line = (f"**{mean:+.4f}** (95 % CI [{lo:+.4f}, {hi:+.4f}], "
+                         f"cluster bootstrap over families)")
+    else:
+        recovery_line = ("**0.0000** — the learned rule selected `none` on "
+                         "every test case (no trim ran, so the tree is unchanged)")
+
     lines = [
         "# Agent B — held-out evaluation (test families, scored once)",
         "",
@@ -81,13 +88,13 @@ def main() -> int:
         f"- rows evaluated: {total} | **trimmed {trimmed} ({trimmed/total:.0%})**"
         if total else "- nothing evaluated",
         f"- families where a trim was chosen: {len(per_family)}/{n_fam}",
-        f"- Δ split recovery: **{mean:+.4f}** (95 % CI [{lo:+.4f}, {hi:+.4f}], "
-        f"cluster bootstrap over families)",
+        f"- Δ split recovery: {recovery_line}",
         f"- Wilcoxon signed-rank p = {('%.4g' % pval) if pval is not None else '—'}"
         f" | rank-biserial {stats.rank_biserial(flat):+.3f} | "
-        f"Cliff's δ {stats.cliffs_delta(flat):+.3f}",
+        f"sign dominance {stats.sign_dominance(flat):+.3f}",
         f"- minimum detectable difference at 95 % power with {n_fam} families: "
-        f"{stats.minimum_detectable_difference(statistics.stdev(flat) if len(flat)>1 else 0.0, n_fam)}",
+        f"{stats.minimum_detectable_difference(statistics.stdev(flat) if len(flat)>1 else 0.0, n_fam) or 0.0}"
+        + ("" if flat else " (no trimmed rows -> no spread)"),
         "",
         "## What the selection chose",
         "",
