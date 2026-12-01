@@ -255,6 +255,20 @@ python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
 - **Runtime** (`--policy`): `auto` (default) → `bali` when the policy file exists;
   `bali` puts it in the LLM prompt (policy as LLM-fallback); `learned` runs the
   policy alone — decisions use only gap/identity/features, never ground truth
+- **What the agent does**: it is an **aligner-chooser** — it selects the best
+  **tool + parameters** (e.g. `muscle:align`, `mafft:--globalpair|--op 2 --ep 0.123`)
+  for the input and produces one alignment: probe → select → run → accept (at most
+  two alignments). It does **not** refine, trim or use ESM: trimming and ESM
+  refinement belong to a separate agent, and this policy exports their training
+  signal (`trim.candidates`, `esm` band tables) so that agent can learn from it
+  instead of re-running the sweep
+- **Action vocabulary** (measured on all 310 train+dev cases): `muscle:align` 0.8846,
+  `muscle:super5` 0.8681, `mafft:--auto|--op 2 --ep 0.123` 0.8672,
+  `mafft:--auto` 0.8643, `mafft:--globalpair|--op 2 --ep 0.123` 0.8563,
+  `mafft:--globalpair` 0.8547, `mafft:--localpair|…` 0.8434/0.8431,
+  `mafft:--genafpair|…` 0.8288/0.8287, `mafft:--retree 1` 0.8070 — the parameter
+  variants win ~30 % of cases as the per-case best action and raise the oracle by
+  +0.0030
 - **Held-out test** (76 cases, never swept): SP 0.9040 vs 0.8956 for fixed
   `mafft --auto` (+0.0084, W/T/L 40/8/28), TC 0.6452 vs 0.618 (+0.027),
   2.08 steps/case, 19.4 s/case; oracle ceiling 0.9141 → regret 0.0102;

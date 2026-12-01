@@ -333,6 +333,25 @@ User FASTA File
        `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
 
 Sprint leftovers:
+- [x] **Agent contract refactor (aligner-chooser)**: the learned agent now selects
+      the best tool + parameters once and produces one alignment
+      (probe -> select -> run -> accept, max 2 alignments, 1.92 steps/case on the
+      test split). No refine, no trim, no ESM in this agent; trim + ESM data are
+      exported for the future trim/ESM agent (`trim.candidates`, `esm` bands).
+      The hidden auto-switch escalation and the accept->refine override are now
+      heuristic-mode only, so the learned policy is authoritative.
+- [x] **Parameter variants are first-class actions** (11 in total, measured on all
+      310 train+dev cases): the four MAFFT algorithms with affine penalties
+      (`--op 2 --ep 0.123`) and `muscle:super5`. They win 30% of cases as the
+      per-case best action and lift the oracle by +0.0030.
+- [x] **Mode comparison redone out-of-sample** (5-fold CV, each mode fitted on the
+      fit folds): always_muscle 0.8846, thresholds 0.8845, class 0.8840,
+      tree 0.8802 -> the default stays `thresholds`; the earlier dev-based
+      comparison was biased (thresholds were fitted on dev).
+- [x] **Band table measured and dropped**: with the full 11-action vocabulary no
+      observable-based selector beats always-MUSCLE on dev (0.8596 vs 0.8594,
+      oracle 0.8739) -> the remaining +0.0104 SP of test headroom is not
+      reachable from the observables we have.
 - [x] Oracle ceiling run: **policy SP 0.9040** vs mafft--auto 0.8956
       (**oracle 0.9141**, regret **0.0102**), W/T/L 40/8/28, TC 0.6452 vs 0.618,
       2.08 steps/case, 19.4 s/case on the 76 held-out test cases.
@@ -375,6 +394,12 @@ Sprint leftovers:
       bench measured the heuristic fallback.
 - [ ] ref30 test regression (-0.010 on test, +0.044 on dev): investigate
       without tuning on test (use dev only)
+- [ ] **Richer observables** for the chooser: per-column gap distribution,
+      k-mer profile, secondary-structure/fold signals — the current observables
+      cannot separate the cases where muscle loses to mafft/parameter variants
+      (see the band-table measurement above)
+- [ ] The trim/ESM agent: it should learn from the exported
+      `trim.candidates` + `esm` band tables rather than re-running the sweep
 - [x] `mafft --retree 1` rows equalled `--auto` — FIXED: `scripts/msa_runner.py`
       now splits value-carrying strategies into two argv items instead of
       silently falling back to `--auto` (the 310 stale rows were purged and

@@ -28,6 +28,13 @@ Decision inputs are only things observable at runtime: `gap_fraction`, `identity
 `conservation`, Hill numbers `hill_q0/q1/q2_avg`, and input features (nseqs, length
 stats, entropy, k-mer Jaccard). SP/TC exist **only** at training time.
 
+**The agent is an aligner-chooser.** It selects the best **tool + parameters** for the
+input and produces one alignment: *probe → select → run → accept* (at most two
+alignments). It does **not** refine, trim or use ESM — trimming and ESM refinement
+belong to a separate agent, and this policy exports their training signal
+(`trim.candidates`, `esm` band tables) so that agent learns from the same sweep
+instead of re-running it.
+
 Typical learned trace (BB11001, `--policy learned`):
 
 ```
@@ -73,6 +80,14 @@ straddles the boundary.
   and in the LLM prompt; the default `thresholds` mode beats them on dev
 - `esm.probe_band` / `esm.post_band` — gap bands where ESM *measured* a positive
   delta-SP; both `None` (see §6)
+- `actions` — the selectable vocabulary, measured on all 310 train+dev cases:
+  `muscle:align` 0.8846, `muscle:super5` 0.8681, `mafft:--auto|--op 2 --ep 0.123`
+  0.8672, `mafft:--auto` 0.8643, `mafft:--globalpair|--op 2 --ep 0.123` 0.8563,
+  `mafft:--globalpair` 0.8547, `mafft:--localpair|…` 0.8434/0.8431,
+  `mafft:--genafpair|…` 0.8288/0.8287, `mafft:--retree 1` 0.8070. The parameter
+  variants win **30 % of cases** as the per-case best action and lift the oracle by
+  **+0.0030** (0.8659 → 0.8689 on the same 130 cases)
+- `trim.candidates` — measured trim deltas per (base × strategy), owned by the trim agent
 
 ---
 
@@ -85,7 +100,7 @@ straddles the boundary.
 | SP | **0.9040** | 0.8956 | **+0.0084** |
 | TC | **0.6452** | 0.618 | +0.027 |
 | W/T/L | | | 40 / 8 / 28 |
-| steps per case | 2.08 | 1.00 | |
+| steps per case | 1.92 | 1.00 | |
 | runtime per case | 19.4 s | 1.7 s | |
 
 - Oracle ceiling **0.9141** → regret **0.0102** (the policy captures ~55 % of the
@@ -164,6 +179,20 @@ selection overfit gap  : +0.0001     <-- negligible
 folds agree on         : id_cut 0.40-0.45, gap_cut 0.20-0.25, hill_cut None
 ```
 
+**Mode comparison, out-of-sample** (each mode fitted on the fit folds, scored on the
+held-out fold — the `order_study` comparison on dev is biased because the thresholds
+are fitted *on dev* while the class table and the trees are fitted on train):
+
+```
+always_muscle : 0.8846
+thresholds    : 0.8845
+class         : 0.8840
+tree          : 0.8802
+```
+
+All learned selectors land within 0.0006 of "always MUSCLE" → the default stays
+`thresholds` (simplest, most conservative, and the CV shows it generalizes).
+
 **Threshold robustness.** The folds pick *different* cut values (id_cut 0.40 vs 0.45,
 gap_cut 0.20 vs 0.25 vs 0.40) and the held-out SP moves by ≲0.001 — the policy sits
 on a plateau, not a knife edge.
@@ -198,6 +227,15 @@ smaller, held-out dev fit is what ships. The flag
   learned band instead of a hardcoded `gap > 0.12` rule.
 - **Trimming: never triggers.** Trim deltas are negative on every band →
   `trim_gap: None`; `-gappyout` stays the gentle default when trimming is asked for.
+  The trim measurements are exported for the trim agent (owner: trim agent).
+- **No observable-based selector beats "always MUSCLE".** With the full 11-action
+  vocabulary and a band table fitted on train and scored on dev: gap×identity 0.8588,
+  gap×id×hill 0.8596, **always-muscle 0.8594**, oracle 0.8739; the action tree is
+  worse (accuracy 0.53, SP 0.880). The cases where `--auto` or a variant wins
+  overlap the muscle-wins cases on every observable (gap, identity, conservation,
+  Hill, nseqs). So the agent's remaining headroom (+0.0104 SP on test, oracle
+  0.9143 vs policy 0.9040) is **not reachable from the observables we have** — the
+  next lever is a richer feature set or the trim/ESM agent.
 - The policy is deliberately conservative: probe with `mafft --auto`, switch to
   MUSCLE when identity or gap says so, otherwise accept.
 

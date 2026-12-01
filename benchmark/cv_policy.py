@@ -27,7 +27,10 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "scripts"))
 
 from learn_policy import (coordinate_search, evaluate, load_all,  # noqa: E402
-                          PARAM_GRID, START)
+                          PARAM_GRID, START, class_action_table, fit_trees,
+                          feature_vector, simulate)
+from learned_policy import walk_tree  # noqa: E402
+from feature_extract import FEATURE_KEYS  # noqa: E402
 
 
 def mean(v):
@@ -75,6 +78,46 @@ def main() -> int:
               f"id_cut={params['id_cut']} gap_cut={params['gap_cut']} "
               f"hill_cut={params['hill_cut']}")
 
+    # ---- out-of-sample mode comparison (each mode fitted on the fit folds
+    #      only, scored on the held-out fold) — the dev comparison in
+    #      order_study.py is biased: thresholds are fitted on dev, the class
+    #      table and the trees on train.
+    mode_acc = {m: [] for m in ("thresholds", "class", "tree", "always_muscle")}
+    for fi, held in enumerate(folds):
+        fit = [c for c in pool if c not in set(held)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            params, _ = coordinate_search(fit, sweep, feats, has_esm)
+            table = class_action_table(sweep, labels, fit)
+            class_tree, _ct, action_tree, _at = fit_trees(fit, labels, feats, sweep)
+        names = FEATURE_KEYS
+        for c in held:
+            sp_thr, _rt, _k = simulate(c, params, sweep, feats, has_esm)
+            if sp_thr is not None:
+                mode_acc["thresholds"].append(sp_thr)
+            vec = feature_vector(feats.get(c, {}))
+            if vec and not any(v is None for v in vec):
+                cls = walk_tree(class_tree, vec) if class_tree else None
+                entry = table.get(cls) if cls else None
+                if entry:
+                    ba = entry["best_action"]
+                    row = sweep.get(c, {}).get((ba["action"], ba["strategy"], None))
+                    if row and row.get("sp") is not None:
+                        mode_acc["class"].append(row["sp"])
+                lab = walk_tree(action_tree, vec) if action_tree else None
+                if lab and ":" in lab:
+                    a, _s2 = lab.split(":", 1)
+                    row = sweep.get(c, {}).get((a, _s2, None))
+                    if row and row.get("sp") is not None:
+                        mode_acc["tree"].append(row["sp"])
+            row = sweep.get(c, {}).get(("muscle", "align", None))
+            if row and row.get("sp") is not None:
+                mode_acc["always_muscle"].append(row["sp"])
+
+    print("\n=== out-of-sample mode comparison (5 folds, fit -> held-out) ===")
+    for m, vals in mode_acc.items():
+        print(f"  {m:16s} n={len(vals):4d} held-out SP {mean(vals):.4f}")
+    mode_out = {m: round(mean(v), 4) for m, v in mode_acc.items()}
+
     ins = mean([r["in_sample_sp"] for r in rows])
     hel = mean([r["held_out_sp"] for r in rows])
     sta = mean([r["held_out_sp_start_params"] for r in rows])
@@ -93,6 +136,7 @@ def main() -> int:
         "mean_held_out_sp": round(hel, 4),
         "mean_held_out_sp_start_params": round(sta, 4),
         "selection_overfit_gap": round(ins - hel, 4),
+        "out_of_sample_modes": mode_out,
         "rows": rows,
     }, indent=1))
     print(f"wrote {out}")
