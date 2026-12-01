@@ -8,7 +8,6 @@ sklearn (trees are walked from their JSON form):
   walk_tree(tree, vec)     -> class label
   classify_sequence_type() -> ref11..ref50 | "unclassified"
   policy_thresholds()      -> runtime knobs (accept/switch/trim/esm)
-  policy_start()           -> seeded start params from the class action table
   policy_block()           -> prompt text: BALIBASE POLICY section
   policy_action()          -> full decision dict for policy="learned" (no LLM)
 
@@ -22,6 +21,7 @@ import time
 from typing import Dict, List, Optional
 
 from config import KNOWLEDGE_DIR
+from extra_args import split_selection
 from feature_extract import FEATURE_KEYS, feature_vector
 
 _POLICY_CACHE: Optional[Dict] = None
@@ -122,29 +122,16 @@ def class_action(sequence_type: Optional[str]) -> Optional[Dict]:
     return json.loads(max(counts, key=counts.get))
 
 
-def policy_start(fasta_text: str, probe_metrics: Dict) -> Optional[Dict]:
-    """Seed starting tool/strategy from the class action table.
-
-    Returns current_params-style dict {tool, strategy} or None.
-    """
-    pred = predict_action(fasta_text, probe_metrics)
-    best = class_action(classify_sequence_type(fasta_text, probe_metrics))
-    chosen = pred or best
-    if not chosen:
-        return None
-    action, strategy = chosen.get("action"), chosen.get("strategy") or ""
-    if action in ("mafft", "muscle"):
-        return {"tool": action, "strategy": strategy}
-    if action == "esm2":
-        return {"tool": "esm2", "strategy": "local"}
-    return None
-
-
 # ---------------------------------------------------------------- prompt block
 
 def policy_block(sequence_type: Optional[str] = None,
                  probe_metrics: Optional[Dict] = None) -> str:
-    """BALIBASE POLICY prompt section (policy='bali')."""
+    """The learned policy as LLM context (bali mode).
+
+    The LLM is asked for ONE selection (tool + parameters) — this agent does
+    not refine.  The trim/ESM measurements are included because they belong
+    to the trim/ESM agent, not because the LLM should act on them.
+    """
     policy = load_policy()
     if not policy:
         return ""
@@ -166,25 +153,27 @@ def policy_block(sequence_type: Optional[str] = None,
     lines.append(
         f"thresholds: default_tool={th.get('default_tool')} "
         f"id_cut={th.get('id_cut')} (below -> {th.get('low_id_tool')}) "
-        f"gap_cut={th.get('gap_cut')} (above -> {th.get('high_gap_tool')}) "
-        f"trim_gap>{th.get('trim_gap')} strategy={trim.get('strategy')}")
+        f"gap_cut={th.get('gap_cut')} (above -> {th.get('high_gap_tool')})")
     if th.get("hill_cut") is not None:
         lines.append(
             f"hill_cut: {th.get('hill_metric')} > {th.get('hill_cut')} "
             f"-> {th.get('hill_tool')} (column diversity still high)")
+    actions = policy.get("actions") or []
+    if actions:
+        lines.append("selectable actions (tool:parameters): "
+                     + ", ".join(a if isinstance(a, str) else a.get("id", "")
+                                 for a in actions))
+    lines.append("YOUR JOB: pick ONE tool with the best parameters for these "
+                 "sequences and stop — do NOT request a refine, do NOT trim "
+                 "(a separate agent trims), do NOT switch tools repeatedly.")
     if esm.get("probe_band"):
         lines.append(f"esm probe band (delta-SP measured): gap in "
-                     f"[{esm['probe_band'][0]}, {esm['probe_band'][1]}] -> try esm2")
-    else:
-        lines.append("esm probe: no band with measured SP gain yet — do NOT "
-                      "switch to esm2 on gap alone")
-    if esm.get("post_band"):
-        lines.append(f"esm post band (delta-SP measured): gap in "
-                     f"[{esm['post_band'][0]}, {esm['post_band'][1]}] -> run esm_post refine")
-    else:
-        lines.append("esm post: no band with measured SP gain — skip esm_post")
-    lines.append("Precedence: BAliBASE policy > warm start > RAG > heuristics. "
-                 "Trim stays gentle: -gappyout / -automated1 ONLY.")
+                     f"[{esm['probe_band'][0]}, {esm['probe_band'][1]}] "
+                     f"(reference for the ESM agent)")
+    if trim.get("strategy"):
+        lines.append(f"trim reference for the trim agent: strategy="
+                     f"{trim.get('strategy')} trigger_gap={trim.get('trigger_gap')}")
+    lines.append("Precedence: BAliBASE policy > warm start > RAG > heuristics.")
     return "\n".join(lines)
 
 
@@ -193,19 +182,27 @@ def policy_block(sequence_type: Optional[str] = None,
 def policy_action(fasta_text: str, probe_metrics: Dict,
                   state: Optional[Dict] = None,
                   override: str = "thresholds") -> Dict:
-    """Deterministic decision WITHOUT the LLM and WITHOUT any ground truth.
+    """Select the best tool + parameters for this input (aligner-chooser agent).
 
-    Novel sequences have no reference, so no SP/TC exists at runtime — every
-    input here is observable on the machine: gap/identity/conservation from
-    the current alignment + input features. What the BAliBASE sweep supplied
-    is the *mapping* (features -> what usually wins), stored in this policy.
+    Contract
+    --------
+    * The decision is a **selection**: {tool, strategy, extra_args}.  The agent
+      picks the tool and its parameters from observables only (gap, identity,
+      conservation, Hill numbers, input features) using the mapping learned
+      from BAliBASE; SP/TC never enter a decision.
+    * The agent selects **once**.  After the selection has been executed the
+      caller sets ``state["selected"] = True`` and the policy accepts — there
+      is no refine loop and no iteration over strategies.
+    * Trimming and ESM are *not* this agent's business: they belong to the
+      trim/ESM agent, whose training signal this policy still exports
+      (``trim_candidates`` / ``esm`` blocks).  Any learned selection that
+      points at ESM or a trim is ignored here.
 
-    state: {"tool": current_tool, "iteration": n, "esm_tried": bool,
-            "trim_tried": [..]}
-    override: where learned predictions sit w.r.t. the dev-tuned thresholds
-        "thresholds"  thresholds only — DEFAULT, chosen by benchmark/order_study
-                      on dev (0.8785 vs learned 0.8642 / class 0.8707 /
-                      agree 0.8768); the coordinate search tuned these
+    state: {"tool": current_tool, "strategy": current_strategy,
+            "extra_args": current_extra_args, "selected": bool,
+            "iteration": n, "esm_tried": bool, "trim_tried": [..]}
+    override: where learned predictions sit w.r.t. the learned thresholds
+        "thresholds"  thresholds only — DEFAULT (dev-tuned coordinate search)
         "learned"     tree/class table overrides thresholds
         "tree"        action tree only
         "class"       class action table only
@@ -219,17 +216,27 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
                 "reason": "no policy loaded", "confidence": "low"}
     th = policy.get("thresholds") or {}
     tool = state.get("tool", "mafft")
+    cur_strategy = str(state.get("strategy") or "")
+    cur_extra = str(state.get("extra_args") or "")
     gap = float(probe_metrics.get("gap_fraction") or 0)
     identity = float(probe_metrics.get("identity") or 0.5)
     seq_type = classify_sequence_type(fasta_text, probe_metrics)
     pred = predict_action(fasta_text, probe_metrics)
 
-    # tree can also predict "trim" (best for this feature vector) — hold it aside
-    preferred_trim = None
-    if pred and pred.get("action") == "trim":
-        preferred_trim = pred.get("strategy")
+    def accept(reason: str, confidence: str = "high") -> Dict:
+        # the contract is uniform: every decision names tool + parameters
+        return {"action": "accept", "tool": tool, "msa_mode": "auto",
+                "strategy": cur_strategy or ("align" if tool == "muscle"
+                                             else "--auto"),
+                "extra_args": cur_extra,
+                "reason": reason, "confidence": confidence}
 
-    # 1. thresholds (learned by coordinate search) — most conservative layer
+    # the agent selects once — after the selection ran, the answer is the
+    # alignment we already have
+    if state.get("selected"):
+        return accept("policy: selection already executed", "high")
+
+    # 1. learned thresholds (coordinate search on dev) — conservative layer
     want = th.get("default_tool", "mafft:--auto")
     if identity < float(th.get("id_cut", 0.30)):
         want = th.get("low_id_tool", want)
@@ -242,10 +249,10 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
             want = th.get("hill_tool", want)
 
     # 2. learned prediction (tree / class table) — placement is override-mode
-    tree_pick = (pred if pred and pred.get("action") in ("mafft", "muscle", "esm2")
+    tree_pick = (pred if pred and pred.get("action") in ("mafft", "muscle")
                  else None)
     cls = class_action(seq_type) if seq_type else None
-    if cls and cls.get("action") not in ("mafft", "muscle", "esm2"):
+    if cls and cls.get("action") not in ("mafft", "muscle"):
         cls = None
     pick = None
     if override == "tree":
@@ -258,56 +265,36 @@ def policy_action(fasta_text: str, probe_metrics: Dict,
         if (f"{tree_pick['action']}:{tree_pick['strategy']}"
                 == f"{cls['action']}:{cls['strategy']}"):
             pick = tree_pick
-    # override == "thresholds": pick stays None
     if pick:
         want = f"{pick['action']}:{pick['strategy']}"
-    if override not in ("learned", "tree"):
-        preferred_trim = None
 
-    # 3. ESM probe only inside the band where it measured SP gain
-    if tool != "esm2" and state.get("esm_tried") is False:
-        band = (policy.get("esm") or {}).get("probe_band")
-        if band and band[0] <= gap <= band[1]:
-            return {"action": "change_tool", "tool": "esm2", "msa_mode": "local",
-                    "extra_args": "",
-                    "reason": f"policy: esm band {band} covers gap={gap:.3f}",
-                    "confidence": "medium"}
+    # resolve the selection: this agent only aligns with MAFFT or MUSCLE
+    w_tool, w_strategy, w_extra = split_selection(want)
+    if w_tool not in ("mafft", "muscle"):
+        w_tool, w_strategy, w_extra = tool, cur_strategy, cur_extra
+    mode = {"mafft": "auto", "muscle": "align"}.get(w_tool, "auto")
+    if not w_strategy:
+        w_strategy = mode
+    from extra_args import sanitize_extra_args
+    w_extra = sanitize_extra_args("change_tool", w_tool, w_extra)
 
-    # 4. switch whenever tool OR strategy differs (deterministic -> no ping-pong)
-    w_tool, _, w_strategy = want.partition(":")
-    cur_strategy = str(state.get("strategy") or "")
+    # 3. switch when tool, strategy or extra args differ
     strategy_diff = bool(w_strategy) and bool(cur_strategy) \
         and w_strategy != cur_strategy
-    if w_tool in ("mafft", "muscle", "esm2") and (w_tool != tool or strategy_diff):
-        mode = {"mafft": "auto", "muscle": "align", "esm2": "local"}.get(w_tool, "auto")
+    extra_diff = bool(w_extra) and w_extra != cur_extra
+    if w_tool != tool or strategy_diff or extra_diff:
         return {"action": "change_tool", "tool": w_tool, "msa_mode": mode,
-                "strategy": w_strategy or mode,
-                "reason": f"policy: want {want} (id={identity:.3f} gap={gap:.3f} "
-                          f"type={seq_type})",
+                "strategy": w_strategy, "extra_args": w_extra,
+                "reason": f"policy: select {w_tool}:{w_strategy}"
+                          + (f" {w_extra}" if w_extra else "")
+                          + f" (id={identity:.3f} gap={gap:.3f} type={seq_type})",
                 "confidence": "high"}
 
-    # 5. accept below the learned gap threshold (gap=0 is a perfect alignment)
+    # 4. accept below the learned gap threshold (gap=0 is a perfect alignment)
     accept_gap = float(th.get("gap_cut", 0.15)) * 0.7
     if gap <= accept_gap:
-        return {"action": "accept", "tool": tool, "msa_mode": "auto",
-                "extra_args": "",
-                "reason": f"policy: gap={gap:.3f} < accept {accept_gap:.3f}",
-                "confidence": "high"}
+        return accept(f"policy: gap={gap:.3f} < accept {accept_gap:.3f}", "high")
 
-    # 6. trim: tree-preferred first, else learned gap trigger (gentle only)
-    strat = preferred_trim or (None if th.get("trim_gap") is None
-                               else (policy.get("trim") or {}).get("strategy"))
-    trim_gap = th.get("trim_gap")
-    if strat and (preferred_trim or (trim_gap is not None and gap > float(trim_gap))):
-        if strat not in state.get("trim_tried", []):
-            return {"action": "trim", "tool": tool, "msa_mode": "auto",
-                    "extra_args": strat,
-                    "reason": (f"policy: trim {'(tree)' if preferred_trim else ''}"
-                               f" gap={gap:.3f} trim_gap={trim_gap}"),
-                    "confidence": "high"}
-
-    return {"action": "refine", "tool": tool, "msa_mode": "auto",
-            "extra_args": "",
-            "reason": f"policy: refine (gap={gap:.3f}, id={identity:.3f}, "
-                      f"type={seq_type})",
-            "confidence": "medium"}
+    # 5. terminal: the selection is what we have — accept it
+    return accept(f"policy: keep {tool}:{w_strategy} (id={identity:.3f} "
+                  f"gap={gap:.3f} type={seq_type})", "medium")

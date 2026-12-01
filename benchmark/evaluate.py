@@ -43,8 +43,6 @@ from sweep import DATA, align_text, score, select_cases, trim_text  # noqa: E402
 from feature_extract import PROBE_KEYS  # noqa: E402
 from learned_policy import load_policy, policy_action  # noqa: E402
 
-MAFFT_STRATEGIES = ["--auto", "--localpair", "--globalpair", "--genafpair",
-                    "--retree 1"]
 ALIGN_KINDS = ["mafft:--auto", "mafft:--localpair", "mafft:--globalpair",
                "mafft:--genafpair", "mafft:--retree 1", "muscle:align"]
 TRIM_BASES = ["mafft:--auto", "mafft:--localpair", "muscle:align"]
@@ -71,19 +69,14 @@ def decision_to_kind(dec: dict, cur_kind: str) -> str | None:
         tool = dec.get("tool")
         if tool == "esm2":
             return None                      # offline eval cannot run esm2
+        extra = dec.get("extra_args") or ""
         if tool == "muscle":
-            return "muscle:align"
-        strat = dec.get("strategy") or f"--{dec.get('msa_mode', 'auto')}"
-        return f"mafft:{strat}" if strat.startswith("--") else f"mafft:{strat}"
-    if act == "refine":
-        # pipeline cycles mafft strategies on refine; other tools re-run same
-        if not cur_kind.startswith("mafft:"):
-            return None
-        cur = cur_kind.split(":", 1)[1]
-        idx = MAFFT_STRATEGIES.index(cur) if cur in MAFFT_STRATEGIES else 0
-        return f"mafft:{MAFFT_STRATEGIES[(idx + 1) % len(MAFFT_STRATEGIES)]}"
-    if act == "trim":
-        return "trim"                        # executed against current alignment
+            kind = f"muscle:{dec.get('strategy') or dec.get('msa_mode', 'align')}"
+        else:
+            strat = dec.get("strategy") or f"--{dec.get('msa_mode', 'auto')}"
+            kind = f"mafft:{strat}"
+        return f"{kind}|{extra}" if extra else kind
+    # this agent selects once and accepts: no refine cycling, no trimming
     return None
 
 
@@ -113,7 +106,8 @@ def eval_case(dataset: str, case: str, max_steps: int, timeout: float,
     probe = probe_of(aln)
 
     kind = "mafft:--auto"
-    state = {"tool": "mafft", "strategy": "--auto", "iteration": 1,
+    state = {"tool": "mafft", "strategy": "--auto", "extra_args": "",
+             "selected": False, "iteration": 1,
              "esm_tried": False, "trim_tried": []}
     decisions = []
     esm_unscored = False
@@ -146,6 +140,7 @@ def eval_case(dataset: str, case: str, max_steps: int, timeout: float,
             tool, _, strat = nxt.partition(":")
             state["tool"] = tool
             state["strategy"] = strat
+            state["selected"] = True      # the agent selects once
         total_rt += rt or 0.0
         if err:
             decisions.append({"step": step, "action": "error",

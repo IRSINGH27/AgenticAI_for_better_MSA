@@ -203,6 +203,7 @@ def run_pipeline(
     current_tool_streak = 0
     trim_tried: List[str] = []
     esm_tried = False
+    policy_selected = False      # the aligner-chooser selects once
 
     warm_start = find_warm_start(fasta_text, experiment_id, warm_start_threshold)
     warm_start_context = ""
@@ -225,7 +226,18 @@ def run_pipeline(
                     current_params["strategy"] = start["strategy"]
             if start.get("extra_args"):
                 current_params["extra_args"] = start["extra_args"]
-            if start["tool"] == "esm2":
+            # keep tool and strategy consistent: a muscle run with a mafft
+            # strategy (or vice versa) makes the policy see a phantom mismatch
+            default_strategy = {"mafft": "--auto", "muscle": "align",
+                                "esm2": "local"}.get(current_params["tool"], "--auto")
+            seeded_strategy = str(start.get("strategy") or "")
+            if current_params["tool"] in ("muscle", "esm2"):
+                # muscle/esm2 have their own strategy vocabulary — a seeded
+                # mafft strategy would look like a mismatch to the policy
+                current_params["strategy"] = default_strategy
+            elif not seeded_strategy or not seeded_strategy.startswith("--"):
+                current_params["strategy"] = default_strategy
+            if current_params["tool"] == "esm2":
                 esm_tried = True
             print(f"  -> Seeded start: tool={current_params.get('tool')} strategy={current_params.get('strategy')}")
 
@@ -306,6 +318,8 @@ def run_pipeline(
         # P5 policy modes: bali = policy block into prompt (LLM decides),
         # learned = policy decides alone, heuristic = rules -> LLM (unchanged)
         pol_state = {"tool": tool, "strategy": current_params.get("strategy"),
+                     "extra_args": current_params.get("extra_args", ""),
+                     "selected": policy_selected,
                      "iteration": iteration, "esm_tried": esm_tried,
                      "trim_tried": trim_tried, "first_action_done": iteration > 1}
         if policy in ("bali", "learned"):
@@ -382,7 +396,9 @@ def run_pipeline(
 
         is_bad_alignment = metrics.get("gap_fraction", 0) > 0.15
 
-        if is_bad_alignment and current_tool_streak >= 2 and decision["action"] in ("refine", "change_strategy", "accept"):
+        if (policy == "heuristic" and is_bad_alignment
+                and current_tool_streak >= 2
+                and decision["action"] in ("refine", "change_strategy", "accept")):
             tool_cycle = ["mafft", "muscle", "esm2"]
             current_idx = tool_cycle.index(tool) if tool in tool_cycle else 0
             other_tool = tool_cycle[(current_idx + 1) % len(tool_cycle)]
@@ -399,13 +415,14 @@ def run_pipeline(
             no_improvement_count = 0
             current_tool_streak = 0
 
-        if decision["action"] == "accept" and is_bad_alignment:
+        if (policy == "heuristic" and decision["action"] == "accept"
+                and is_bad_alignment):
             print(f"  -> Override: alignment still bad (gap={metrics['gap_fraction']:.3f}), continuing")
             decision["action"] = "refine"
 
         if converged and is_bad_alignment:
             print(f"  -> Override: converged but quality still bad (gap={metrics['gap_fraction']:.3f}), trying trim")
-            decision["action"] = "trim"
+            decision["action"] = "trim" if policy == "heuristic" else "accept"
             converged = False
 
         if decision["action"] == "trim":
@@ -463,15 +480,19 @@ def run_pipeline(
         if decision["action"] == "change_tool":
             new_tool = decision.get("tool", "mafft")
             current_params["tool"] = new_tool
-            current_params["extra_args"] = ""
+            current_params["extra_args"] = decision.get("extra_args", "") or ""
             if new_tool == "muscle":
-                current_params["strategy"] = decision.get("msa_mode", "align")
+                current_params["strategy"] = decision.get("strategy") \
+                    or decision.get("msa_mode", "align")
             elif new_tool == "esm2":
                 current_params["strategy"] = decision.get("msa_mode", "local")
             else:
                 strat = decision.get("strategy") or f"--{decision.get('msa_mode', 'auto')}"
                 current_params["strategy"] = strat
-            print(f"  -> Switched to {new_tool} with {current_params['strategy']}")
+            policy_selected = True      # the agent selects once, then accepts
+            print(f"  -> Switched to {new_tool} with {current_params['strategy']}"
+                  + (f" {current_params['extra_args']}"
+                     if current_params.get("extra_args") else ""))
 
         if decision["action"] == "refine":
             if current_params.get("tool", "mafft") == "mafft":

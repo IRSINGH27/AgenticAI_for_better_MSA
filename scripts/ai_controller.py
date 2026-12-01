@@ -141,59 +141,9 @@ def _build_retry_prompt(original_prompt: str, last_response: Any) -> str:
 
 
 def _sanitize_extra_args(action: str, tool: str, extra_args: str) -> str:
-    if not extra_args:
-        return ""
-
-    tokens = extra_args.split()
-
-    if action == "trim":
-        valid_first = set(TRIMAL_STRATEGIES.keys())
-        valid_all = valid_first | set(TRIMAL_COMMON_FLAGS.keys())
-        kept = []
-        i = 0
-        while i < len(tokens):
-            tok = tokens[i]
-            if tok in valid_all:
-                kept.append(tok)
-                if tok not in valid_first and i + 1 < len(tokens) and not tokens[i + 1].startswith("-"):
-                    kept.append(tokens[i + 1])
-                    i += 2
-                    continue
-            i += 1
-        if not kept or kept[0] not in valid_first:
-            return ""
-        return " ".join(kept)
-
-    if tool == "muscle":
-        allowed = {
-            "-perm", "-perturb", "-replicates", "-threads", "-quiet",
-            "-diversified", "-stratified", "-maxcc",
-            "-minconf", "-maxgapfract",
-        }
-    elif tool == "mafft":
-        allowed = set(MAFFT_COMMON_FLAGS.keys()) | set(MAFFT_STRATEGIES.keys())
-        allowed |= {"--maxiterate", "--thread", "--quiet", "--reorder"}
-    else:
-        return ""
-
-    value_flags = {
-        "--maxiterate", "--op", "--ep", "--bl", "--jt", "--thread",
-        "-perm", "-perturb", "-replicates", "-threads", "-minconf", "-maxgapfract",
-    }
-    kept = []
-    i = 0
-    while i < len(tokens):
-        tok = tokens[i]
-        base = tok.split("=")[0]
-        if base in allowed:
-            kept.append(tok)
-            if base in value_flags and "=" not in tok:
-                if i + 1 < len(tokens) and not tokens[i + 1].startswith("-"):
-                    kept.append(tokens[i + 1])
-                    i += 2
-                    continue
-        i += 1
-    return " ".join(kept)
+    """Backwards-compatible wrapper around the shared sanitizer."""
+    from extra_args import sanitize_extra_args
+    return sanitize_extra_args(action, tool, extra_args)
 
 
 def _validate_action(response: Any) -> dict:

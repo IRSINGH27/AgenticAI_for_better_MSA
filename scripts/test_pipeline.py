@@ -1435,6 +1435,92 @@ def test_test_only_datasets_never_leak_into_learning():
     print("✓ test-only datasets stay out of the learning path")
 
 
+
+def test_policy_selection_contract():
+    """The learned policy is an aligner-chooser: it selects tool + parameters
+    once and accepts.  No refine, no trim, no ESM, no cross-tool flags."""
+    print("=== Testing policy selection contract ===")
+    import json
+    import os
+    import pathlib
+    import tempfile
+
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    policy = {
+        "version": 1, "dataset": "bali3", "created": "test",
+        "thresholds": {
+            "default_tool": "mafft:--auto", "id_cut": 0.45,
+            "low_id_tool": "muscle:align", "gap_cut": 0.40,
+            "high_gap_tool": "muscle:align", "trim_gap": None,
+            "trim_strategy": "-gappyout", "esm_gap": None,
+            "hill_metric": "hill_q1_avg", "hill_cut": 2.0,
+            "hill_tool": "esm2:local",
+        },
+        "esm": {}, "class_action_table": {}, "constraints": {},
+    }
+    tmp = pathlib.Path(tempfile.mkdtemp()) / "bali_policy.json"
+    tmp.write_text(json.dumps(policy))
+    old = os.environ.get("MSA_BALI_POLICY")
+    os.environ["MSA_BALI_POLICY"] = str(tmp)
+    try:
+        import learned_policy
+        learned_policy.load_policy(force=True)
+
+        base = {"gap_fraction": 0.10, "identity": 0.50, "hill_q1_avg": 1.0}
+        state = {"tool": "mafft", "strategy": "--auto", "extra_args": "",
+                 "selected": False}
+
+        d = learned_policy.policy_action(">a\nMKVL\n", dict(base), dict(state))
+        assert d["action"] in ("change_tool", "accept"), d
+        assert d["action"] not in ("refine", "trim"), f"agent must not refine/trim: {d}"
+        assert d["tool"] in ("mafft", "muscle"), f"ESM is out of scope: {d}"
+        assert "strategy" in d and "extra_args" in d, d
+        print(f"  ✓ decision is a selection ({d['action']}, {d['tool']}:{d.get('strategy')})")
+
+        # ESM must never be selected, even when a learned rule points at it
+        d_esm = learned_policy.policy_action(
+            ">a\nMKVL\n", dict(base, hill_q1_avg=9.0), dict(state))
+        assert d_esm.get("tool") != "esm2", f"ESM must be ignored: {d_esm}"
+        print("  ✓ ESM selections are ignored")
+
+        # selects once: after the selection ran the policy accepts
+        st = dict(state); st["selected"] = True
+        d2 = learned_policy.policy_action(">a\nMKVL\n", dict(base), st)
+        assert d2["action"] == "accept", d2
+        print("  ✓ selects once, then accepts")
+
+        # parameters: a strategy + extra args travel with the selection
+        policy["thresholds"]["high_gap_tool"] = "mafft:--globalpair|--op 2 --ep 0.123"
+        tmp.write_text(json.dumps(policy))
+        learned_policy.load_policy(force=True)
+        d3 = learned_policy.policy_action(
+            ">a\nMKVL\n", dict(base, gap_fraction=0.9, hill_q1_avg=1.0), dict(state))
+        assert d3["action"] == "change_tool", d3
+        assert d3["strategy"] == "--globalpair", d3
+        assert d3["extra_args"] == "--op 2 --ep 0.123", d3
+        print("  ✓ tool + strategy + extra args travel together")
+
+        # cross-tool flags are stripped
+        policy["thresholds"]["high_gap_tool"] = "mafft:--auto|-quiet --maxiterate 1000"
+        tmp.write_text(json.dumps(policy))
+        learned_policy.load_policy(force=True)
+        d4 = learned_policy.policy_action(
+            ">a\nMKVL\n", dict(base, gap_fraction=0.9, hill_q1_avg=1.0), dict(state))
+        assert "-quiet" not in d4["extra_args"], d4
+        print("  ✓ foreign tool flags are stripped")
+    finally:
+        if old is None:
+            os.environ.pop("MSA_BALI_POLICY", None)
+        else:
+            os.environ["MSA_BALI_POLICY"] = old
+        try:
+            import learned_policy
+            learned_policy.load_policy(force=True)
+        except Exception:
+            pass
+    print("✓ policy selection contract holds")
+
+
 def main():
     print("Running all tests...\n")
 
@@ -1471,6 +1557,7 @@ def main():
     test_esm_post_decision_gate()
     test_derive_warm_plan()
     test_test_only_datasets_never_leak_into_learning()
+    test_policy_selection_contract()
 
     print("All tests completed!")
 

@@ -88,8 +88,27 @@ def load_all(dataset: str, include_esm: bool):
     return split, labels, feats, sweep, cases
 
 
+# this agent selects an aligner + parameters only; trim rows and ESM rows are
+# measured but belong to the trim/ESM agent (they are exported separately)
+ALIGNER_ACTIONS = ("mafft", "muscle")
+
+
+def _is_aligner(key) -> bool:
+    action, _strategy, base = key
+    return action in ALIGNER_ACTIONS and base is None
+
+
 def best_key(d: dict):
     return max(d.items(), key=lambda kv: (kv[1]["sp"], kv[1]["tc"]))
+
+
+def best_aligner_key(d: dict):
+    """Best *aligner* (mafft/muscle, no base) for a case."""
+    cand = [(k, v) for k, v in d.items()
+            if _is_aligner(k) and v.get("sp") is not None]
+    if not cand:
+        return None, None
+    return max(cand, key=lambda kv: (kv[1]["sp"], kv[1]["tc"]))
 
 
 def mean(v):
@@ -108,6 +127,8 @@ def class_action_table(sweep, labels, train_cases):
         agg = defaultdict(list)
         for c in cs:
             for key, row in sweep[c].items():
+                if not _is_aligner(key) or row.get("sp") is None:
+                    continue
                 agg[key].append(row["sp"])
         ranked = sorted(agg.items(), key=lambda kv: -mean(kv[1]))
         if not ranked:
@@ -180,11 +201,16 @@ def simulate(case, p, sweep, feats, has_esm):
 
 PARAM_GRID = {
     "default_tool": ["mafft:--auto", "mafft:--localpair", "mafft:--retree 1",
-                     "muscle:align"],
+                     "mafft:--auto|--op 2 --ep 0.123",
+                     "mafft:--localpair|--op 2 --ep 0.123",
+                     "mafft:--globalpair|--op 2 --ep 0.123",
+                     "muscle:align", "muscle:super5"],
     "id_cut": [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.60],
     "low_id_tool": ["muscle:align", "mafft:--localpair"],
     "gap_cut": [0.10, 0.12, 0.15, 0.20, 0.25, 0.30, 0.40],
-    "high_gap_tool": ["muscle:align", "mafft:--genafpair", "mafft:--retree 1"],
+    "high_gap_tool": ["muscle:align", "muscle:super5", "mafft:--genafpair",
+                      "mafft:--genafpair|--op 2 --ep 0.123",
+                      "mafft:--retree 1"],
     "trim_gap": [None, 0.15, 0.20, 0.25, 0.30, 0.40],
     "trim_strategy": ["-gappyout", "-automated1"],
     "esm_gap": [None, 0.15, 0.25, 0.35, 0.45],
@@ -284,11 +310,13 @@ def fit_trees(train_cases, labels, feats, sweep):
             continue
         Xc.append(vec)
         yc.append(labels.get(c, {}).get("class") or "unclassified")
-        # action label = best action for this case on train sweep
+        # action label = best *aligner* for this case on the train sweep
+        # (trim / ESM labels are out of scope for this agent)
         if sweep.get(c):
-            (a, s, b), _ = best_key(sweep[c])
-            Xa.append(vec)
-            ya.append(f"{a}:{s}" + (f"@{b}" if b else ""))
+            (a, s, b), _row = best_aligner_key(sweep[c])
+            if a:
+                Xa.append(vec)
+                ya.append(f"{a}:{s}")
     class_tree, class_txt = _fit_tree(Xc, yc, FEATURE_KEYS)
     action_tree, action_txt = _fit_tree(Xa, ya, FEATURE_KEYS)
     return class_tree, class_txt, action_tree, action_txt
@@ -324,6 +352,40 @@ def esm_band_stats(sweep, cases):
             "frac_positive": round(sum(1 for d in deltas if d > 0) / len(deltas), 3),
         }
     return out
+
+
+def trim_candidate_stats(sweep, cases) -> dict:
+    """Measured trim candidates for the trim agent.
+
+    This agent does not trim, but the sweep measured every gentle trim on
+    every base — the result is exported so the trim agent can learn from it
+    instead of re-running the sweep.
+    """
+    out = defaultdict(list)
+    for c in cases:
+        rows = sweep.get(c, {})
+        for (action, strategy, base), row in rows.items():
+            if action != "trim" or not base or row.get("sp") is None:
+                continue
+            bt, _, bs = base.partition(":")
+            base_row = rows.get((bt, bs, None))
+            if not base_row or base_row.get("sp") is None:
+                continue
+            out[f"{base}|{strategy}"].append(row["sp"] - base_row["sp"])
+    return {k: {"n": len(v),
+                "mean_delta_sp": round(mean(v), 4),
+                "frac_positive": round(sum(1 for x in v if x > 0) / len(v), 3)}
+            for k, v in sorted(out.items())}
+
+
+def action_vocabulary(sweep, cases) -> list:
+    """Every aligner action (tool:parameters) measured for these cases."""
+    vocab = set()
+    for c in cases:
+        for (action, strategy, base) in sweep.get(c, {}):
+            if _is_aligner((action, strategy, base)):
+                vocab.add(f"{action}:{strategy}")
+    return sorted(vocab)
 
 
 def probe_band_from(band_stats: dict, kind: str):
@@ -411,6 +473,16 @@ def main() -> int:
     esm_probe = probe_band_from(band_stats, "esm2")
     post_probe = probe_band_from(band_stats, "esm_post")
 
+    # handoff data for the trim/ESM agent + the selectable action vocabulary
+    trim_stats = trim_candidate_stats(sweep, train + dev)
+    vocab = action_vocabulary(sweep, train + dev)
+    print("\n[5] handoff blocks")
+    print(f"  selectable actions ({len(vocab)}): {', '.join(vocab)}")
+    print("  trim candidates (owner: trim agent):")
+    for k, v in trim_stats.items():
+        print(f"    {k:42s} n={v['n']:3d} dSP={v['mean_delta_sp']:+.4f} "
+              f"pos={v['frac_positive']:.0%}")
+
     # what we promise: fit-split metrics + dev reference
     in_sample = args.thresholds_split != "dev"
     print(f"\n  policy fit SP={fit_sp:.4f} (n={fit_n}, split={args.thresholds_split})")
@@ -446,7 +518,10 @@ def main() -> int:
         "trim": {"strategy": params.get("trim_strategy") or "-gappyout",
                  "trigger_gap": params.get("trim_gap"),
                  "policy": ("SP/TC-preserving: only trim when base gap > trigger; "
-                            "gentle strategies only (-gappyout/-automated1)")},
+                            "gentle strategies only (-gappyout/-automated1)"),
+                 "candidates": trim_stats,
+                 "owner": "trim agent (this agent never trims)"},
+        "actions": vocab,
         "constraints": {
             "gentle_trim_only": ["-gappyout", "-automated1"],
             "forbidden_trim": ["-strict", "-strictplus", "-nogaps"],
