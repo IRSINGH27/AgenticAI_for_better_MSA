@@ -58,6 +58,15 @@ MAFFT_ACTIONS = [
     ("mafft:--globalpair", "--globalpair"),
     ("mafft:--genafpair", "--genafpair"),
     ("mafft:--retree 1", "--retree 1"),
+    # affine gap-penalty variants: same algorithm, different penalties
+    ("mafft:--auto|--op 2 --ep 0.123", "--auto"),
+    ("mafft:--localpair|--op 2 --ep 0.123", "--localpair"),
+    ("mafft:--globalpair|--op 2 --ep 0.123", "--globalpair"),
+    ("mafft:--genafpair|--op 2 --ep 0.123", "--genafpair"),
+]
+MUSCLE_ACTIONS = [
+    ("muscle:align", "align"),
+    ("muscle:super5", "super5"),
 ]
 TRIM_BASES = ["mafft:--auto", "mafft:--localpair", "muscle:align"]
 TRIM_STRATEGIES = ["-gappyout", "-automated1"]  # gentle only — indels must survive
@@ -66,17 +75,33 @@ ESM_POST_BASES = ["mafft:--auto", "muscle:align"]
 
 # ----------------------------------------------------------------- primitives
 
+def split_action(kind: str):
+    """Split an action name into (tool, strategy, extra_args).
+
+    "mafft:--auto|--op 2 --ep 0.123" -> ("mafft", "--auto", "--op 2 --ep 0.123")
+    "muscle:super5"                  -> ("muscle", "super5", "")
+    The strategy string (including the "|extra" part) is also the row key,
+    so every parameter variant is a distinct action in the sweep.
+    """
+    tool, _, rest = kind.partition(":")
+    strategy, _, extra = rest.partition("|")
+    return tool, strategy, extra.strip()
+
+
 def align_text(kind: str, fasta_text: str, timeout: float) -> tuple:
     """Return (alignment, runtime_s, error). kind = action name."""
     t0 = time.time()
     try:
-        if kind.startswith("mafft:"):
+        tool, strategy, extra = split_action(kind)
+        if tool == "mafft":
             from msa_runner import run_msa
-            flag = kind.split(":", 1)[1]
-            aln = run_msa(fasta_text, {"strategy": flag})
-        elif kind == "muscle:align":
+            params = {"strategy": strategy}
+            if extra:
+                params["extra_args"] = extra
+            aln = run_msa(fasta_text, params)
+        elif tool == "muscle":
             from muscle_runner import run_muscle
-            aln = run_muscle(fasta_text, {"algorithm": "align"})
+            aln = run_muscle(fasta_text, {"algorithm": strategy})
         else:
             raise ValueError(f"unknown align kind {kind}")
         if not aln or ">" not in aln:
@@ -255,7 +280,7 @@ def run_case(dataset: str, case: str, stages: list, timeout: float,
 
     # ---- cheap aligners
     if "cheap" in stages:
-        for name, _flag in MAFFT_ACTIONS + [("muscle:align", None)]:
+        for name, _flag in MAFFT_ACTIONS + MUSCLE_ACTIONS:
             key = (dataset, case, name.split(":", 1)[0], name.split(":", 1)[1], None)
             if has(key):
                 continue
