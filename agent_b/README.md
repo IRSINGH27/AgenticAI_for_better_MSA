@@ -52,7 +52,7 @@ agent_b/
     verify_tools.py   tool verification -> results/tool_versions.txt
   tests/              column subset, import boundary, do-nothing, split
                       leakage, metrics, decision
-  reports/            phase0_plan, phase2_report, phase3_dryrun,
+  reports/            phase0_plan, phase2_report, phase3_dryrun_synthetic,
                       phase3_metrics, phase5_esm_trimmer, phase1_trees
   results/            tool_versions.txt
   env/                pointer to envs/seqTools.yml + Agent-B runtime notes
@@ -63,8 +63,8 @@ trainingTrees/         the real trees (one folder per family)
 ## 3. Environment — one env for everything
 
 All tools live in the **`seqTools`** conda env (Agent A's aligners *and* Agent B's
-tools): `envs/seqTools.yml` is the machine truth, `agent_b/env/agentb_env.yml`
-points at it and carries the runtime notes.
+tools): `envs/seqTools.yml` is the single machine truth and also carries the
+Agent-B runtime notes (model names, IQ-TREE flags, memory policy).
 
 ```bash
 conda env create -n seqTools -f envs/seqTools.yml

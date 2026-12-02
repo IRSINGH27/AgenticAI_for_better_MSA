@@ -13,8 +13,8 @@ on faith.
 **Agent A is frozen** (aligner-chooser: select tool + parameters, one alignment).
 Trimming and ESM refinement moved to **Agent B** (`agent_b/`, own env/store/LLM —
 see the README section and `agent_b/reports/`). Review Agent A here; Agent B's
-brief is `nextAI.md`.
-**Read also:** `SPRINT_SUMMARY.md` (the sprint's own summary), `README.md`,
+brief is `agent_b/SPEC.md`.
+**Read also:** `PIPELINE_REPORT.md` (the single pipeline report), `README.md`,
 `HANDOFF.md`, `report.txt` (benchmark report), `old.report` (previous version of it)
 
 ---

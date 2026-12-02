@@ -143,10 +143,10 @@ def main() -> int:
                                "--splits", "test"]):
                 return 1
         elif stage == "evaluate":
-            if not run(stage, [PY, HERE / "evaluate_selection.py"]):
+            if not run(stage, [PY, HERE / "evaluate_holdout.py"]):
                 return 1
         elif stage == "report":
-            if not run(stage, [PY, HERE / "report_phase6.py"]):
+            if not run(stage, [PY, HERE / "report.py"]):
                 return 1
     log("workflow", f"finished in {time.time()-t0:.0f}s")
     return 0

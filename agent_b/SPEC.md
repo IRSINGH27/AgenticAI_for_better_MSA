@@ -1,7 +1,7 @@
 # Agent B: trimming decision for the MSA pipeline
 
 > **Status of the whole pipeline (both agents, every statistic):
-> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).**
+> [PIPELINE_REPORT.md](../PIPELINE_REPORT.md).**
 
 > **Status — 2026-12-01 (spec + implementation status)**
 >
@@ -10,7 +10,7 @@
 >
 > **Implemented**
 > - Phases 0, 2, 4, 5 — see `agent_b/reports/` (phase0_plan, phase2_report,
->   phase3_dryrun, phase3_metrics, phase5_esm_trimmer)
+>   phase3_dryrun_synthetic, phase3_metrics, phase5_esm_trimmer)
 > - the metric layer (`agent_b/scripts/tree_eval.py`): normalized RF, the
 >   Mantel **statistic** as a distance (`1 - r`, patristic distances with the
 >   inferred branch lengths), the composite `sqrt(nRF × d_mantel)` (0 = best),

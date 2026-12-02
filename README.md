@@ -15,6 +15,90 @@ Headline numbers: Agent A on the held-out test → **SP 0.9040** vs 0.8956 for f
 the learned policy answers *none* almost always, because every trimmer that
 changes the tree makes it significantly worse.
 
+## Results at a glance
+
+### Agent A — aligner-chooser (frozen)
+
+Learned from BAliBASE SP/TC ground truth on the train+dev families:
+`id_cut 0.45 → muscle:align`, `gap_cut 0.40 → muscle:align`, Hill cutoffs
+searched but **inactive**, trimming/ESM probing **inactive**; class table:
+ref11/12/30/50 → `muscle:align`, ref20 → `mafft:--auto`, ref40 → `mafft:--globalpair`.
+
+**Held-out test** (76 cases, never swept, no SP/TC ever seen):
+
+| metric | policy | `mafft --auto` | delta |
+|---|---|---|---|
+| SP | **0.9040** | 0.8956 | **+0.0084** |
+| TC | **0.6452** | 0.618 | +0.027 |
+| W/T/L | | | 40 / 8 / 28 |
+| steps per case | 1.92 | 1.00 | |
+| runtime per case | 19.4 s | 1.7 s | |
+| oracle / regret | 0.9141 / **0.0102** | | |
+
+Per class: ref11 **+0.0435**, ref50 +0.0110, ref20 +0.0073, ref12 +0.0001, ref40 −0.0037, ref30 −0.0104.
+
+**Overfitting audit**: 0 of 76 test cases inside the supervision data · no oracle
+fields for test cases · 5-fold CV of the threshold selection: in-sample 0.8847 vs
+held-out 0.8845 (**gap +0.0001**) · out-of-sample mode comparison: thresholds
+0.8845, class 0.8840, tree 0.8802, always-muscle 0.8846 · external dataset
+(SABRE, test-only): the learned policy equals MUSCLE exactly (SP 0.740 / TC 0.552)
+at 7.7 s/case vs the previous LLM loop's 204 s/case.
+
+**Measured vocabulary** (11 aligner actions, train+dev SP): `muscle:align` 0.8846 ·
+`muscle:super5` 0.8681 · `mafft:--auto|--op 2 --ep 0.123` 0.8672 ·
+`mafft:--auto` 0.8643 · `mafft:--globalpair|--op 2 --ep 0.123` 0.8563 ·
+`mafft:--globalpair` 0.8547 · `mafft:--localpair|…` 0.8434/0.8431 ·
+`mafft:--genafpair|…` 0.8288/0.8287 · `mafft:--retree 1` 0.8070
+
+### Agent B — trimmer (tree-based, never touches BAliBASE)
+
+Learns from real trees (Open_Orthobench, 57 families, 6 replicates, 13 candidate
+trims). **Three metrics**: `nRF` (topology distance), `1 − mantel` (distance
+statistic over patristic matrices), and the **weighted composite**
+`0.8·nRF + 0.2·(1−mantel)` — bounded ≤ 1, 0 only when both are 0. The weight
+is hyper-tuned (AUC vs the tree outcome **0.9316**; the old unweighted geometric
+mean scored 0.7468). The **tree-level composite decides** the labels; the
+log-likelihood is reported (they disagree in 71–123 cases per candidate).
+
+| candidate | Δ split recovery vs `none` | 95 % CI (cluster bootstrap) | p (Holm) | labels better/similar/worse | deleted-column lnL |
+|---|---|---|---|---|---|
+| `bmge_default` | −0.0711 | [−0.0944, −0.0491] | 3.8e-07 | 71 / 56 / 233 | −7055 |
+| `trimal_automated1` | −0.0454 | [−0.0602, −0.0305] | 1.0e-06 | 96 / 37 / 227 | −7058 |
+| `trimal_gappyout` | −0.0123 | [−0.0190, −0.0058] | 9.5e-04 | 123 / 57 / 180 | −4170 |
+| 9 `esm_trim_*` variants | ±0.0000 | [0, 0] | — | ~1 / ~359 / ~1 | ~0 |
+
+The learned rule trims on **2 %** of rows (nested CV, Δ recovery −0.0153
+[−0.0228, −0.0057]) and **5 %** on the held-out test (504 rows, scored once).
+Per-case oracle headroom **+0.0310** — real headroom, but not predictable from the
+observables (dev AUC 0.53). **Verdict: on this data, do not trim.**
+
+### Benchmark leaderboard (same cases for every method)
+
+| method | dataset | n | SP | TC | sec/case |
+|---|---|---|---|---|---|
+| mafft | bali3 | 10 | 0.670 | 0.443 | 1.7 |
+| muscle | bali3 | 10 | 0.728 | 0.529 | 1.5 |
+| pipeline (previous LLM loop) | bali3 | 8 | 0.145 | 0.034 | 133.1 |
+| **pipeline (learned policy)** | bali3 | 10 | **0.728** | **0.529** | **9.9** |
+| pipeline (LLM + policy in prompt) | bali3 | 8 | 0.515 | 0.290 | 172.0 |
+| mafft | sabre | 40 | 0.736 | 0.539 | 1.3 |
+| muscle | sabre | 40 | 0.740 | 0.552 | 1.3 |
+| **pipeline (learned policy)** | sabre | 40 | **0.740** | **0.552** | **7.7** |
+| pipeline (previous LLM loop) | sabre | 28 | 0.651 | 0.443 | 204.0 |
+
+The deterministic learned policy matches the best fixed aligner while the LLM loop
+is slower and worse. SABRE (SABMark v1.65-derived) is **test-only**.
+
+### Reports to read
+
+| report | content |
+|---|---|
+| [PIPELINE_REPORT.md](PIPELINE_REPORT.md) | the full pipeline, both agents, every statistic, the metric reference, the environment, open items |
+| [agent_b/reports/](agent_b/reports/) | per-phase: tools & flags, skeleton, metric design, synthetic dry run, ESM trimmer, tree validation, phase-6 results, composite tuning |
+| [report.txt](report.txt) | the benchmark leaderboard |
+| [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | reviewer brief: invariants, likely flaws, open questions |
+| [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief and implementation status |
+
 ---
 
 ## Why this pipeline
@@ -212,10 +296,10 @@ AI/
 | **[PIPELINE_REPORT.md](PIPELINE_REPORT.md)** | **The single report for the whole pipeline** — both agents, every statistic, the metric reference, open items |
 | [HANDOFF.md](HANDOFF.md) | Complete project handoff / architecture reference |
 | [FutureUpdates.md](FutureUpdates.md) | Roadmap |
-| [SPRINT_SUMMARY.md](SPRINT_SUMMARY.md) | **Agent A sprint summary** — what was learned, the held-out numbers, the overfitting audit |
+| [PIPELINE_REPORT.md](PIPELINE_REPORT.md) | **The single report for the whole pipeline** — both agents, every statistic, the benchmark tables, the metric reference, open items |
 | [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | **Review brief** — architecture, invariants, known flaws and open questions for a reviewer |
 | [agent_b/README.md](agent_b/README.md) | **Agent B** — the trimming agent: contract, metrics, env, phases, rules |
-| [nextAI.md](nextAI.md) | Agent B's brief + implementation status |
+| [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief + implementation status |
 | [agent_b/reports/](agent_b/reports/) | Agent B phase reports (tools, skeleton, metrics, ESM trimmer) |
 
 ## Development

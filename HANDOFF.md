@@ -342,7 +342,7 @@ User FASTA File
 | 0 | repo inspection, Agent A discovery, tool verification | **done** (`agent_b/reports/phase0_plan.md`) |
 | 1 | tree-folder validation (stop & ask if <10 independent families) | **done** — 57 usable Open_Orthobench families, 0 parse failures, 0 duplicates (`agent_b/reports/phase1_trees.md`) |
 | 2 | `agent_b/` skeleton + the gating tests (column subset, import boundary, do-nothing, split leakage) | **done** (`agent_b/reports/phase2_report.md`, 16 passed / 1 skipped) |
-| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **done** — machinery + real pilot (`agent_b/reports/phase3_metrics.md`, `phase3_dryrun.md`) |
+| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **done** — machinery + real pilot (`agent_b/reports/phase3_metrics.md`, `phase3_dryrun_synthetic.md`) |
 | 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
 | 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
 | 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 57 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
@@ -367,7 +367,7 @@ User FASTA File
 - **Workflow**: `agent_b/scripts/run_workflow.py --all` (staged, resumable:
   fetch -> assemble -> validate -> labels -> train -> labels-test -> evaluate ->
   report), with the test families labelled only after the model is frozen.
-- **Env**: everything in the `seqTools` conda env (`agent_b/env/agentb_env.yml`):
+- **Env**: everything in the `seqTools` conda env (`envs/seqTools.yml`):
   iqtree 2.4.0, bmge 1.12 (+JRE), trimal, dendropy 5.1.3, scikit-learn 1.9.1,
   biopython, pytest, torch 2.15.0+cu132, transformers 5.7.0, requests
 - **LLM**: Agent B's own client (`agent_b/scripts/llm_client.py`), model
@@ -434,7 +434,7 @@ User FASTA File
 
 **Agent A (alignment design) is frozen** — the aligner-chooser contract is final
 (probe → select tool+parameters → run → accept; no refine/trim/ESM in this agent).
-The trimming decision moves to **Agent B**, whose brief is `nextAI.md`: it owns
+The trimming decision moves to **Agent B**, whose brief is `agent_b/SPEC.md`: it owns
 `knowledge/sim_trim_policy.json`, its own RAG store, and the tree-based evaluator
 (IQ-TREE/AliSim). The measured trim signal Agent B can start from is exported by
 this policy under `trim.candidates` (per base × strategy SP deltas) and `esm`

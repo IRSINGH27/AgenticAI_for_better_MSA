@@ -13,7 +13,7 @@ agent_b/
               test_do_nothing.py test_split_leakage.py conftest.py
   results/    tool_versions.txt
   reports/    phase0_plan.md phase2_report.md
-  env/        agentb_env.yml            (the exact env spec)
+  env/        (see envs/seqTools.yml — the single env spec)
   tools/      (optional BMGE jar)
 knowledge/sim_trim_policy.json           (Agent B's own policy file)
 ```

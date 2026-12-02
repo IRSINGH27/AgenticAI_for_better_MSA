@@ -36,7 +36,7 @@ SEED = 42
 """Global seed.  Every component takes an explicit seed too (see
 agent_b/scripts/train.py and tree_eval.py) so a run can be replayed."""
 
-# the action set Agent B may choose from (nextAI.md)
+# the action set Agent B may choose from (agent_b/SPEC.md)
 ACTIONS = ("none", "trimal_gappyout", "trimal_automated1", "bmge_default", "esm_trim")
 DEFAULT_ACTION = "none"
 

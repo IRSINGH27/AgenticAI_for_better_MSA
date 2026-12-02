@@ -33,3 +33,15 @@ dependencies:
       - torch==2.15.0            # CUDA 12.x (cu132); CPU fallback via MSA_ESM_DEVICE
       - transformers==5.7.0      # ESM-2 (same version as the AI env)
       - requests                 # Agent B's ollama client
+
+# Agent-B-specific runtime notes
+#  * IQ-TREE 2.4.0: `-m LG+G -fast -alrt 1000`  (UFBoot `-B` is refused
+#    together with `-fast`; supports come from SH-aLRT instead)
+#  * AliSim: needs the protein model BY NAME (`-m LG`); without it the
+#    simulator looks for an HKY.dat file the package does not ship.  Its output
+#    argument is a PREFIX ("sim" -> "sim.fa").
+#  * BMGE 1.12: `-i <in> -t AA -of <out>`; it rejects --version/--help and
+#    writes PHYLIP by default.
+#  * LLM: Agent B talks to ollama on 11434 with model qwen3.5:4b and
+#    keep_alive=0, so the model is released right after each call and the
+#    4 GB GPU stays free for ESM-2 (agent_b/scripts/memory.py).

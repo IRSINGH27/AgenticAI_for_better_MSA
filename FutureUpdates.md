@@ -55,7 +55,7 @@ The sprint is complete: the learned policy shipped as an **aligner-chooser**
 no ESM), was measured on the held-out test split (SP 0.9040 vs 0.8956 for fixed
 `mafft --auto`; oracle 0.9141 → regret 0.0102), audited for overfitting
 (5-fold CV of the threshold selection: gap +0.0001; no test case in the
-supervision data), and documented in `SPRINT_SUMMARY.md` / `REVIEW_BRIEF.md`.
+supervision data), and documented in `PIPELINE_REPORT.md` / `REVIEW_BRIEF.md`.
 Agent A is frozen (tag `agent-a-frozen`); trimming and ESM refinement moved to
 Agent B.
 
