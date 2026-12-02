@@ -2,6 +2,21 @@
 
 An intelligent multiple sequence alignment pipeline that uses ESM-2 embeddings, LLM-driven decision making, and a RAG-based learning system to iteratively improve protein alignments.
 
+## The full report
+
+**[PIPELINE_REPORT.md](PIPELINE_REPORT.md) is the single document for the whole
+pipeline** — what Agent A (the aligner-chooser) and Agent B (the trimmer) do, what
+each learned, every statistic we measured (held-out test, overfitting audit,
+cluster-bootstrap CIs, Wilcoxon + Holm, effect sizes, power/MDD, the benchmark
+leaderboard), the metric definitions, the environment and the open items.
+
+Headline numbers: Agent A on the held-out test → **SP 0.9040** vs 0.8956 for fixed
+`mafft --auto` (oracle 0.9141, regret 0.0102); Agent B (trimming, tree-based) →
+the learned policy answers *none* almost always, because every trimmer that
+changes the tree makes it significantly worse.
+
+---
+
 ## Why this pipeline
 
 ESM and other protein language models are trained on residue sequences — they score *what residues are there*, not *where gaps belong*. In deep phylogeny the situation gets worse: with ancient, divergent sequences there are **a lot of gaps**, and nobody can tell which are **noise** (misalignment artifacts) and which are **signal** (true insertions/deletions — indels with real evolutionary meaning). Language-model scoring alone is blind to this distinction, and aggressive trimming deletes both noise and signal indiscriminately.
@@ -194,6 +209,7 @@ AI/
 | [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | Good vs bad scoring: gap fraction, Shannon conservation, Hill q0/q1/q2, thresholds |
 | [ContactPairMapping.md](ContactPairMapping.md) | Ideas for contact-pair maps (MI / ESM attention) to protect contact regions from trimming |
 | [benchmark/README.md](benchmark/README.md) | **BAliBASE benchmark harness** — SP/TC scoring, baselines, Optuna tuning, learned-policy plan |
+| **[PIPELINE_REPORT.md](PIPELINE_REPORT.md)** | **The single report for the whole pipeline** — both agents, every statistic, the metric reference, open items |
 | [HANDOFF.md](HANDOFF.md) | Complete project handoff / architecture reference |
 | [FutureUpdates.md](FutureUpdates.md) | Roadmap |
 | [SPRINT_SUMMARY.md](SPRINT_SUMMARY.md) | **Agent A sprint summary** — what was learned, the held-out numbers, the overfitting audit |
@@ -276,7 +292,7 @@ python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
   +0.0030
 - **Held-out test** (76 cases, never swept): SP 0.9040 vs 0.8956 for fixed
   `mafft --auto` (+0.0084, W/T/L 40/8/28), TC 0.6452 vs 0.618 (+0.027),
-  2.08 steps/case, 19.4 s/case; oracle ceiling 0.9141 → regret 0.0102;
+  1.92 steps/case, 19.4 s/case; oracle ceiling 0.9141 → regret 0.0102;
   per-class deltas ref11 +0.044, ref50 +0.011, ref20 +0.007, ref12 +0.000,
   ref40 −0.004, ref30 −0.010; final tool choice `muscle:align` on 70/76 cases
 - **What the data says**: Hill-number cutoffs were searched but learned as

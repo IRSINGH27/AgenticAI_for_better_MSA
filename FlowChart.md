@@ -540,4 +540,7 @@ flowchart TD
 | G Reporting | `dashboard.py`, `visualization.py`, `logger.py` |
 | 9 Agent B (trimming) | `agent_b/scripts/{decide,tree_eval,trimmers,esm_trimmer,label_dataset,train}.py`, `agent_b/scripts/trees.py` |
 
-Related: [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) — good/bad thresholds (Hill, Shannon, gap).
+Related: [PIPELINE_REPORT.md](PIPELINE_REPORT.md) — the single report for the whole
+pipeline (Agent A + Agent B, every statistic) ·
+[ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) — good/bad thresholds (Hill, Shannon, gap)
+and the tree-level metrics.

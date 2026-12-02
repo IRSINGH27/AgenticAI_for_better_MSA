@@ -1,5 +1,9 @@
 # Sprint summary — BAliBASE-learned decision policy
 
+> **The single report for the whole pipeline (both agents, every statistic) is
+> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).** This file stays the Agent A sprint
+> record.
+
 **Branch:** `feat/balibase-learned-policy`
 **Status:** complete — learned policy ships, held-out test evaluated, benchmark report regenerated
 **Last updated:** 2026-11-30

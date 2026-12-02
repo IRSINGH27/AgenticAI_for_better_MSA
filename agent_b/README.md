@@ -1,5 +1,8 @@
 # Agent B — trimming decision (separate agent, separate env, separate RAG)
 
+> **The single report for the whole pipeline (both agents, every statistic) is
+> [PIPELINE_REPORT.md](../PIPELINE_REPORT.md).**
+
 Agent A (`scripts/`, `knowledge/bali_policy.json`) is **frozen**: it is an
 aligner-chooser that selects the best tool + parameters and produces one
 alignment (probe → select → run → accept). Agent B decides **whether and how to

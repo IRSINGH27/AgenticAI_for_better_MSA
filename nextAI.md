@@ -1,5 +1,8 @@
 # Agent B: trimming decision for the MSA pipeline
 
+> **Status of the whole pipeline (both agents, every statistic):
+> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).**
+
 > **Status — 2026-12-01 (spec + implementation status)**
 >
 > The brief is unchanged in intent; where the work has since refined it, the

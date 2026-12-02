@@ -1,5 +1,9 @@
 # Review brief — BAliBASE-learned MSA decision policy
 
+> **The single report for the whole pipeline (both agents, every statistic) is
+> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).** This file is the reviewer's brief:
+> invariants, likely flaws and the open questions.
+
 **Purpose:** hand this to a reviewer (Claude) to find flaws, bugs and improvement
 opportunities in the sprint's work. Everything below is verifiable in the repo —
 paths, line numbers and commands are given so each claim can be checked, not taken

@@ -1,5 +1,8 @@
 # Future Updates - Protein Language Model Integration
 
+> **The single report for the whole pipeline (both agents, every statistic) is
+> [PIPELINE_REPORT.md](PIPELINE_REPORT.md);** the open items live in its §8.
+
 **Created:** June 9, 2026
 **Last Updated:** November 11, 2026
 **Status:** Partially implemented

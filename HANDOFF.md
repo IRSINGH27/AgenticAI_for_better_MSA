@@ -1,5 +1,8 @@
 # MSA AI Pipeline - Complete Project Handoff
 
+> **The single report for the whole pipeline (both agents, every statistic) is
+> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).**
+
 **Last Updated:** November 11, 2026 (v1.5)
 **Project Location:** `/home/user/AI/`
 **Status:** Ready for fresh full KB build — gentle trims only (indels kept), ESM threshold ignores gap&lt;0.10 bands, `esm_post=if_bad`, `build.sh` launcher (wipe or resume)

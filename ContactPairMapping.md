@@ -108,6 +108,9 @@ Related: [FlowChart.md](FlowChart.md) (system map, Diagram B/C/D), [ALIGNMENT_SC
 
 ---
 
+> The single report for the whole pipeline is
+> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).
+
 ## Related work in this repo: the ESM trimmer
 
 Agent B's ESM trimmer (`agent_b/scripts/esm_trimmer.py`) already uses ESM-2

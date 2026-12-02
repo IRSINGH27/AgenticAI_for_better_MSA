@@ -375,6 +375,9 @@ TRIM:   only gentle strategies (-gappyout / -automated1) — never strip all ind
 
 ---
 
+> The full metric reference (all metrics, direction, role, and every statistic
+> we computed) is in [PIPELINE_REPORT.md](PIPELINE_REPORT.md) §3.2 and §5.
+
 ## Tree-level scoring (Agent B)
 
 Alignment-level scores (gap fraction, Shannon conservation, Hill q0/q1/q2) judge
