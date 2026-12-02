@@ -513,6 +513,33 @@ flowchart TD
     N["note: Agent B never reads BAliBASE,<br/>Agent A's policy file or Agent A's RAG"] -.-> B
 ```
 
+## Diagram 10 — The whole pipeline (Agent A + Agent B)
+
+```mermaid
+flowchart TD
+    subgraph AG["Agent A - aligner-chooser (frozen)"]
+        A1["BAliBASE train+dev only<br/>SP/TC ground truth"] --> A2["sweep: every action scored"]
+        A2 --> A3["learn_policy.py<br/>coordinate search on dev"]
+        A3 --> A4["knowledge/bali_policy.json<br/>tool + parameters"]
+        A4 --> A5["runtime: probe - select - run - accept"]
+    end
+    subgraph BG["Agent B - trimmer (tree-based, no BAliBASE)"]
+        B1["real trees<br/>Open_Orthobench, 57 families"] --> B2["AliSim - scale - subsample"]
+        B2 --> B3["Agent A aligns the simulated sequences"]
+        B3 --> B4["13 candidate trims<br/>none / trimAl x2 / BMGE / ESM grid"]
+        B4 --> B5["IQ-TREE 2 per candidate<br/>LG+G -fast -alrt 1000"]
+        B5 --> B6["score vs the generating tree<br/>nRF | 1-mantel | composite = 0.8*nRF + 0.2*(1-mantel)"]
+        B6 --> B7["labels better / similar / worse<br/>the tree decides - the lnL is reported"]
+        B7 --> B8["thresholds learned on train families<br/>tau per candidate - nested CV"]
+        B8 --> B9["knowledge/sim_trim_policy.json"]
+        B9 --> B10["runtime: trim only if the predicted<br/>tree gain clears tau - else none"]
+    end
+    A5 --> B3
+    B10 --> B5
+    C1["held-out test: SP 0.9040 vs 0.8956<br/>oracle 0.9141 - regret 0.0102"] -.-> A5
+    C2["held-out test: trims on 5% of rows<br/>d_recovery -0.0087"] -.-> B10
+```
+
 ## Cross-cutting cycles
 
 | # | Cycle | Where |
@@ -539,6 +566,7 @@ flowchart TD
 | F Batch | `build.sh`, `restartBuild.sh`, `scripts/build_knowledge.py` |
 | G Reporting | `dashboard.py`, `visualization.py`, `logger.py` |
 | 9 Agent B (trimming) | `agent_b/scripts/{decide,tree_eval,trimmers,esm_trimmer,label_dataset,train}.py`, `agent_b/scripts/trees.py` |
+| 10 Whole pipeline | `benchmark/learn_policy.py`, `agent_b/scripts/*`, `knowledge/*.json` |
 
 Related: [PIPELINE_REPORT.md](PIPELINE_REPORT.md) — the single report for the whole
 pipeline (Agent A + Agent B, every statistic) ·

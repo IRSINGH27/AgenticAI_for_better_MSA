@@ -13,17 +13,29 @@ and `REVIEW_BRIEF.md` (the reviewer's brief).
 
 ## 1. The pipeline in one picture
 
-```
-                     BAliBASE (train+dev only)              real trees (Open_Orthobench)
-                                |                                        |
-                       sweep: every action scored                   AliSim -> sequences
-                       against SP/TC ground truth                         |
-                                |                                 Agent A aligns them
-                       learn_policy.py                                     |
-                                |                                 Agent B trims / judges
-                                v                                        v
-                     knowledge/bali_policy.json  ----------------->  knowledge/sim_trim_policy.json
-                    (tool + parameter selection)                  (trim decision: none / trimAl / BMGE / ESM)
+```mermaid
+flowchart TD
+    subgraph AG["Agent A - aligner-chooser (frozen)"]
+        A1["BAliBASE train+dev only<br/>SP/TC ground truth"] --> A2["sweep: every action scored"]
+        A2 --> A3["learn_policy.py<br/>coordinate search on dev"]
+        A3 --> A4["knowledge/bali_policy.json<br/>tool + parameters"]
+        A4 --> A5["runtime: probe - select - run - accept"]
+    end
+    subgraph BG["Agent B - trimmer (tree-based, no BAliBASE)"]
+        B1["real trees<br/>Open_Orthobench, 57 families"] --> B2["AliSim - scale - subsample"]
+        B2 --> B3["Agent A aligns the simulated sequences"]
+        B3 --> B4["13 candidate trims<br/>none / trimAl x2 / BMGE / ESM grid"]
+        B4 --> B5["IQ-TREE 2 per candidate<br/>LG+G -fast -alrt 1000"]
+        B5 --> B6["score vs the generating tree<br/>nRF | 1-mantel | composite = 0.8*nRF + 0.2*(1-mantel)"]
+        B6 --> B7["labels better / similar / worse<br/>the tree decides - the lnL is reported"]
+        B7 --> B8["thresholds learned on train families<br/>tau per candidate - nested CV"]
+        B8 --> B9["knowledge/sim_trim_policy.json"]
+        B9 --> B10["runtime: trim only if the predicted<br/>tree gain clears tau - else none"]
+    end
+    A5 --> B3
+    B10 --> B5
+    C1["held-out test: SP 0.9040 vs 0.8956<br/>oracle 0.9141 - regret 0.0102"] -.-> A5
+    C2["held-out test: trims on 5% of rows<br/>d_recovery -0.0087"] -.-> B10
 ```
 
 - **Agent A** = the **aligner-chooser**: picks the best tool *and* parameters for an
