@@ -262,28 +262,36 @@ def mantel_distance(ref_newick: str, test_newick: str) -> float:
     return round(1.0 - r, 6)
 
 
-def composite_score(nrf: float, mantel: float) -> float:
-    """Geometric mean of the two distances (the requested headline score).
+# The composite is a WEIGHTED sum: topology (nRF) carries most of the value,
+# the distance statistic (1 - mantel) the rest.  Both components live in
+# [0, 1] and the weights sum to 1, so the composite can never exceed 1.
+COMPOSITE_WEIGHT = 0.8        # weight on nRF (topology first)
+COMPOSITE_FORM = "sum"        # "sum" (weighted arithmetic) | "geo" (weighted geometric)
 
-    sqrt(nRF * (1 - r)) — both components on the same scale, and 0 stays 0.
 
-    Caveat: a geometric mean is 0 when EITHER factor is 0, so a tree with the
-    right topology but wrong branch lengths also scores 0.  Use
-    `composite_strict` (the max) whenever "0 means perfect" has to hold.
+def composite_score(nrf: float, d_mantel: float, w: float = None,
+                    form: str = None) -> float:
+    """Weighted composite of the two tree distances.
+
+        composite = w * nRF + (1 - w) * (1 - mantel)      (form="sum")
+        composite = nRF**w * (1 - mantel)**(1 - w)          (form="geo")
+
+    * both components are clamped to [0, 1] -> the result stays in [0, 1] and
+      cannot overshoot 1 (an anti-correlated distance matrix clamps to 1)
+    * the weighted SUM is 0 only when both components are 0, so "0 = perfect"
+      still holds (the weighted geometric mean has the same property)
+    * the weight is hyper-tuned (agent_b/scripts/tune_composite.py) and stored in
+      the policy, so training and runtime always agree
     """
-    d = max(0.0, 1.0 - mantel)
-    return round(math.sqrt(max(0.0, nrf) * d), 6)
-
-
-def composite_strict(nrf: float, mantel: float) -> float:
-    """Strict composite: max(nRF, 1 - r) -> 0 only if BOTH are 0.
-
-    This is the variant used for the better/similar/worse band, because the
-    geometric mean cannot distinguish "perfect" from "right topology, wrong
-    distances".
-    """
-    d = max(0.0, 1.0 - mantel)
-    return round(max(max(0.0, nrf), d), 6)
+    w = COMPOSITE_WEIGHT if w is None else float(w)
+    form = COMPOSITE_FORM if form is None else form
+    n = min(1.0, max(0.0, float(nrf)))
+    d = min(1.0, max(0.0, float(d_mantel)))
+    if form == "geo":
+        val = (n ** w) * (d ** (1 - w)) if n > 0 and d > 0 else 0.0
+    else:
+        val = w * n + (1 - w) * d
+    return round(min(1.0, max(0.0, val)), 6)
 
 
 # ------------------------------------------------------------------ scoring
@@ -297,8 +305,7 @@ def score_trees(ref_newick: str, test_newick: str) -> dict:
         "nrf": nrf,
         "mantel_r": r,
         "d_mantel": d,
-        "composite": composite_score(nrf, r),
-        "composite_strict": composite_strict(nrf, r),
+        "composite": composite_score(nrf, d),
         "ari": adjusted_rand_index(ref_newick, test_newick),
         "split_recovery": split_recovery(ref_newick, test_newick),
     }
@@ -317,7 +324,7 @@ def noise_floor(alignment_text: str, ref_newick: str, seeds=(1, 2, 3),
         if not t:
             continue
         comp = score_trees(ref_newick, t)
-        scores.append(comp["composite_strict"])
+        scores.append(comp["composite"])
         recov.append(comp["split_recovery"])
     out = {"n_seeds": len(scores),
            "composite_scores": [round(x, 6) for x in scores],
@@ -353,14 +360,13 @@ def score_action(alignment_text: str, ref_newick: str, action: str,
     tree = infer_tree(trimmed, seed=seed, threads=threads)
     comp = score_trees(ref_newick, tree) if tree else {
         "nrf": 1.0, "mantel_r": 0.0, "d_mantel": 1.0, "composite": 1.0,
-        "composite_strict": 1.0, "ari": 0.0, "split_recovery": 0.0}
+        "ari": 0.0, "split_recovery": 0.0}
     ll = loglik_fixed_topology(trimmed, ref_newick, threads=threads)
     n_cols_in = alignment_length(alignment_text)
     n_cols_out = alignment_length(trimmed)
     out = {
         "action": action,
         "composite": comp["composite"],
-        "composite_strict": comp["composite_strict"],
         "nrf": comp["nrf"],
         "mantel_r": comp["mantel_r"],
         "d_mantel": comp["d_mantel"],
@@ -388,7 +394,7 @@ def label_candidates(scores: dict, epsilon: float = 0.002,
       dlnl_site   = lnL_per_site(candidate) - lnL_per_site(none)
                     (> 0 -> the trim preserved signal under the generating
                     topology; < 0 -> it destroyed signal)
-      d_composite = composite_strict(candidate) - composite_strict(none)
+      d_composite = composite(candidate) - composite(none)
                     (< 0 -> the inferred tree moved CLOSER to the reference)
 
     `floor` is the seed-to-seed noise floor of the baseline: the spread of the
@@ -402,22 +408,32 @@ def label_candidates(scores: dict, epsilon: float = 0.002,
     base = scores.get(config.DEFAULT_ACTION) or {}
     band = float((floor or {}).get("composite_spread") or 0.0)
     base_ll = base.get("loglik_per_site")
-    base_comp = base.get("composite_strict", base.get("composite"))
+    base_comp = base.get("composite")
     out = {}
     for action, sc in scores.items():
         ll = sc.get("loglik_per_site")
-        comp = sc.get("composite_strict", sc.get("composite"))
+        comp = sc.get("composite")
         d_ll = (round(ll - base_ll, 8)
                 if (ll is not None and base_ll is not None) else None)
         d_comp = (round(comp - base_comp, 8)
                   if (comp is not None and base_comp is not None) else None)
-        if d_ll is None or d_comp is None:
+        # the TREE-LEVEL composite decides (better = the trimmed tree moved
+        # closer to the reference beyond the noise band); the log-likelihood is
+        # REPORTED (how much signal the trim destroyed) but no longer moves
+        # the verdict
+        if d_comp is None:
             label = "similar"
+        elif d_comp < -band:
+            label = "better"
+        elif d_comp > band:
+            label = "worse"
         else:
-            better = d_ll > epsilon and d_comp < -band
-            worse = d_ll < -epsilon or d_comp > band
-            label = "better" if better else ("worse" if worse else "similar")
+            label = "similar"
         out[action] = {"action": action, "label": label,
                        "dlnl_site": d_ll, "d_composite": d_comp,
-                       "epsilon": epsilon, "noise_band": band}
+                       "epsilon": epsilon, "noise_band": band,
+                       "lnl_diagnostic": ("signal destroyed" if d_ll is not None
+                                          and d_ll < -epsilon else
+                                          ("signal preserved" if d_ll is not None
+                                           and d_ll > epsilon else "n/a"))}
     return out

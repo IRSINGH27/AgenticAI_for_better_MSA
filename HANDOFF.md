@@ -345,15 +345,22 @@ User FASTA File
 | 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 57 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
 
 - **Final result (Agent B, 57 Open_Orthobench families, 360 records, 13 candidates)**:
-  the thresholds are learned from the **tree outcomes** (better/similar/worse vs the
-  untrimmed baseline) and the rule selects `none` on 354/355 cases. Every trimmer
-  that changes the tree makes it significantly worse — `bmge_default` -0.0711
-  [-0.0944,-0.0491] (Holm p=3.8e-07), `trimal_automated1` -0.0454 (p=1.0e-06),
-  `trimal_gappyout` -0.0123 (p=9.5e-04); the ESM variants never change the tree.
-  MDD at 95 % power with 60 families is 0.0096-0.033, so the harmful effects are
-  1.3-7x the detectable size. Held-out test (7 families, scored once): `none` on
-  all 504 rows; BMGE -0.0957 [(-0.1622,-0.0436)], p=0.016. Per-case oracle
-  headroom **+0.0310** — real headroom, but no trimmer exposes it in a learnable way.
+  the thresholds are learned from the **tree outcomes**; the **tree-level composite
+  decides** the labels and the log-likelihood is *reported* (the two metrics
+  disagree in 71-123 cases per candidate: trimming moved the tree closer in exactly
+  those cases where it deleted the best-fitting columns, -2079 nats in RefOG001
+  alone). The composite is a **weighted sum** `w*nRF + (1-w)*(1-mantel)` with
+  **w = 0.8** (topology first), hyper-tuned by `agent_b/scripts/tune_composite.py`:
+  AUC vs the tree outcome **0.9316** (the old unweighted geometric mean: 0.7468),
+  bounded <= 1 (max observed 0.963), and the lnL-verdict agreement stays flat at
+  ~92 % for every w — a sanity check only, because the Mantel permutation test is
+  invalid for trees. The rule trims on **2 %** of rows (nested CV, d_recovery
+  -0.0153 [-0.0228,-0.0057]) and **5 %** on the held-out test (7 families, 504
+  rows, scored once, all `esm_trim_g50_q40`; d_recovery -0.0087). Per candidate vs
+  `none`: BMGE -0.0711 [-0.0944,-0.0491] (Holm p=3.8e-07), trimal_automated1
+  -0.0454 (p=1.0e-06), trimal_gappyout -0.0123 (p=9.5e-04); MDD at 95 % power
+  with 60 families 0.0096-0.033. Per-case oracle headroom **+0.0310** — real
+  headroom, but not predictable from the observables (dev AUC 0.53).
 - **Workflow**: `agent_b/scripts/run_workflow.py --all` (staged, resumable:
   fetch -> assemble -> validate -> labels -> train -> labels-test -> evaluate ->
   report), with the test families labelled only after the model is frozen.

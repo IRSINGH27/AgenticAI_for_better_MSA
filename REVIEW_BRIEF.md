@@ -322,21 +322,23 @@ baseline), signal selected on dev, test families scored once.
   −0.0957 [−0.1622, −0.0436], p = 0.016
 - per-case oracle headroom **+0.0310** split recovery
 
-Points to challenge: (1) the regime is **ortholog** (identity 0.13–0.82), not the
-BAliBASE/SABRE regime (~0.27–0.31) — the verdict may not transfer; (2) the
+Points to challenge: (1) the regime is **ortholog** (identity 0.13-0.82), not the
+BAliBASE/SABRE regime (~0.27-0.31) — the verdict may not transfer; (2) the
 **per-site** log-likelihood is compared across alignments with different column
-counts, which is not strictly comparable (gap-only columns are handled
-differently by IQ-TREE) — the topology-based composite is the more robust signal,
-and the `d_lnl` signal was the one selected on dev, so a reviewer should ask
-whether `d_recovery` should be forced instead; (3) the 9 ESM variants are all
-degenerate (they remove 0–10 % of the columns and never move the tree), so the
-"learned ESM thresholds" are untested in practice — a gentler ESM rule (or one
-scored on *columns kept* rather than on the tree) is the obvious next step;
-(4) the rule that won on dev is "never trim" — statistically indistinguishable
-from a hard-coded `none`, so a reviewer should ask whether the observable
-features can carry *any* signal at all (the action tree's dev accuracy is 0.53);
-(5) the label rule uses the seed-to-seed noise floor, which is a *within-alignment*
-band; a reviewer may prefer a family-level or cross-family band.
+counts — the *total* lnL is the misleading normalisation (fewer sites => less
+negative total), so per-site is the meaningful one and the deleted-column
+decomposition makes it explicit; (3) the 9 ESM variants are all degenerate (they
+remove 0-10 % of the columns and barely move the tree), so the "learned ESM
+thresholds" are untested in practice — a gentler ESM rule, or one scored on
+*columns kept* rather than on the tree, is the obvious next step; (4) the rule
+that won on dev trims almost never — close to a hard-coded `none` — so a reviewer
+should ask whether the observable features can carry *any* signal at all (dev AUC
+0.53 for predicting "trimming helps"); (5) the label rule uses the seed-to-seed
+noise floor, a *within-alignment* band — a family-level or cross-family band may
+be preferable; (6) the weight **w = 0.8** is the owner's choice and sits on a
+plateau (AUC 0.9316 for w in [0.75, 0.95], vs 0.9480 for pure nRF) — a reviewer
+may prefer the simpler pure-topology metric, at the cost of the lnL-verdict
+agreement dropping from 92 % to 86.6 %.
 
 ## 6. Independent dataset: SABRE (SABMark v1.65-derived) — TEST ONLY
 

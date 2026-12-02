@@ -308,6 +308,10 @@ def main() -> int:
                     "splits": "family-level, deterministic (agent_b/scripts/splits.py)"},
     }
     from agent_b.scripts import decide
+    # keep the tuned composite settings (weight/form) in the policy
+    prev = decide.load_policy() or {}
+    if prev.get("composite"):
+        policy["composite"] = prev["composite"]
     decide.save_policy(policy)
     snap = config.AGENT_B_DIR / "policies" / "sim_trim_policy.json"
     snap.parent.mkdir(parents=True, exist_ok=True)

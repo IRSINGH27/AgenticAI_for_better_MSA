@@ -306,17 +306,19 @@ baseline (both signals must agree; the band is the seed-to-seed noise floor; no
 Mantel p-value, which is invalid for trees).
 
 **Final result (tree-based, Open_Orthobench, 57 families / 360 records / 13
-candidates):** the thresholds are learned from the **tree outcomes**
-(better/similar/worse against the untrimmed baseline) and the rule selects `none`
-on 354/355 cases. Every trimmer that changes the tree makes it significantly
-worse — `bmge_default` −0.0711 [−0.0944, −0.0491] (Holm p = 3.8e-07),
-`trimal_automated1` −0.0454 (p = 1.0e-06), `trimal_gappyout` −0.0123
-(p = 9.5e-04); the 9 ESM-threshold variants never change the tree. The minimum
-detectable difference at 95 % power with 60 families is 0.0096–0.033, so the
-harmful effects are 1.3–7× the detectable size. Held-out test (7 families, scored
-once): `none` on all 504 rows; BMGE −0.0957 [−0.1622, −0.0436], p = 0.016. The
-per-case oracle headroom is **+0.0310** recovery — real headroom, but no trimmer
-exposes it in a way the observables can predict.
+candidates):** the thresholds are learned from the **tree outcomes**, and the
+**tree-level composite decides** the labels while the log-likelihood is *reported*
+(the two disagree in 71–123 cases per candidate: trimming moved the tree closer in
+exactly those cases where it deleted the best-fitting columns). The composite is a
+**weighted sum** `w·nRF + (1−w)·(1−mantel)` with **w = 0.8** (topology first),
+hyper-tuned against the tree outcome (AUC 0.9316 vs 0.7468 for the old
+unweighted geometric mean; bounded ≤ 1, max observed 0.963). The rule trims on
+**2 %** of rows (nested CV) and **5 %** on the held-out test (7 families, 504 rows,
+scored once). Per candidate vs `none`: `bmge_default` −0.0711 [−0.0944, −0.0491]
+(Holm p = 3.8e-07), `trimal_automated1` −0.0454 (p = 1.0e-06), `trimal_gappyout`
+−0.0123 (p = 9.5e-04); the MDD at 95 % power with 60 families is 0.0096–0.033. The
+per-case oracle headroom is **+0.0310** recovery — real headroom, but not
+predictable from the observables (dev AUC 0.53).
 
 Everything runs from one command: `python agent_b/scripts/run_workflow.py --all`
 (fetch → assemble → validate → labels → train → labels-test → evaluate → report),

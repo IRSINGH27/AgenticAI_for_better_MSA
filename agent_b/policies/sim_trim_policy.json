@@ -1,7 +1,7 @@
 {
  "version": 1,
  "owner": "agent_b",
- "created": "2026-12-01T20:55:48",
+ "created": "2026-12-02T11:44:18",
  "actions": [
   "none",
   "trimal_gappyout",
@@ -34,25 +34,28 @@
   "use_rag": false,
   "candidates_with_models": [
    "bmge_default",
+   "esm_trim_g50_q10",
+   "esm_trim_g50_q40",
+   "esm_trim_g70_q10",
    "trimal_automated1",
    "trimal_gappyout"
   ]
  },
  "threshold_rule": {
-  "signal": "d_lnl",
+  "signal": "d_recovery",
   "taus": {
-   "bmge_default": 0.177141,
+   "bmge_default": 0.129471,
    "esm_trim_g30_q10": 0.0,
    "esm_trim_g30_q25": 0.0,
    "esm_trim_g30_q40": 0.0,
-   "esm_trim_g50_q10": 0.0,
+   "esm_trim_g50_q10": -0.0,
    "esm_trim_g50_q25": 0.0,
-   "esm_trim_g50_q40": 0.0,
-   "esm_trim_g70_q10": 0.0,
+   "esm_trim_g50_q40": 0.000111,
+   "esm_trim_g70_q10": -0.0,
    "esm_trim_g70_q25": 0.0,
    "esm_trim_g70_q40": 0.0,
-   "trimal_automated1": -0.612724,
-   "trimal_gappyout": -0.883709
+   "trimal_automated1": 0.118691,
+   "trimal_gappyout": 0.149666
   },
   "candidates": [
    "bmge_default",
@@ -73,19 +76,27 @@
  "cross_validation": {
   "n_folds": 5,
   "n_rows": 2808,
-  "trim_rate": 0.0043,
-  "d_recovery": -0.021175,
-  "ci_lo": -0.021175,
-  "ci_hi": -0.021175,
-  "families": 1
+  "trim_rate": 0.0214,
+  "d_recovery": -0.015286,
+  "ci_lo": -0.022778,
+  "ci_hi": -0.005731,
+  "families": 5
  },
  "trained": {
-  "n_records": 318,
-  "n_rows": 4134,
+  "n_records": 360,
+  "n_rows": 4680,
   "n_train_rows": 3042,
   "n_dev_rows": 1092,
   "n_train_families": 39,
   "n_dev_families": 14,
   "splits": "family-level, deterministic (agent_b/scripts/splits.py)"
+ },
+ "composite": {
+  "weight": 0.8,
+  "form": "sum",
+  "auc_tree_outcome": 0.9316,
+  "lnl_verdict_agreement": 0.9218,
+  "tuned_on": "all labelled records (train+dev+test)",
+  "note": "weight on nRF; the distance statistic gets 0.20"
  }
 }

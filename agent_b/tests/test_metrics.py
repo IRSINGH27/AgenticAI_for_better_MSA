@@ -19,7 +19,6 @@ def test_identical_trees_are_perfect():
     assert c["nrf"] == 0.0, c
     assert c["d_mantel"] == 0.0, c
     assert c["composite"] == 0.0, c
-    assert c["composite_strict"] == 0.0, c
     assert c["ari"] == 1.0, c
     assert c["split_recovery"] == 1.0, c
     print("  ✓ identical trees: nRF=0, d_mantel=0, composite=0, ARI=1")
@@ -37,46 +36,58 @@ def test_different_topology_is_worse():
 def test_branch_length_change_is_visible_in_mantel():
     """Same topology, different branch lengths -> nRF stays 0, d_mantel > 0.
 
-    The geometric mean collapses to 0 when nRF = 0, so the STRICT composite
-    (max of the two distances) is what distinguishes "perfect" from "right
-    topology, wrong distances" -- that is the variant the labels use.
+    The weighted SUM keeps the distance contribution, so "right topology, wrong
+    distances" is still distinguishable from "perfect" -- and it stays 0 only
+    when both components are 0.
     """
     c = tree_eval.score_trees(REF, OTHER_LEN)
     assert c["nrf"] == 0.0, c            # topology identical
     assert c["d_mantel"] > 0.0, c        # distances differ
-    assert c["composite_strict"] > 0.0, c
-    assert c["composite"] == 0.0, c      # geometric mean collapses (documented)
+    assert c["composite"] > 0.0, c       # the distance part still counts
     print(f"  ✓ same topology, other lengths: d_mantel={c['d_mantel']}, "
-          f"composite_strict={c['composite_strict']}")
+          f"composite={c['composite']}")
 
 
-def test_composite_is_the_geometric_mean():
-    nrf, r = 0.4, 0.6
-    expected = (nrf * (1 - r)) ** 0.5
-    assert abs(tree_eval.composite_score(nrf, r) - expected) < 1e-9
-    assert tree_eval.composite_score(0.0, 1.0) == 0.0
-    print("  ✓ composite = sqrt(nRF * (1 - r))")
+def test_composite_is_the_weighted_sum_and_stays_bounded():
+    """composite = w*nRF + (1-w)*(1-mantel); it can never exceed 1."""
+    w = tree_eval.COMPOSITE_WEIGHT
+    nrf, d = 0.4, 0.6
+    expected = w * nrf + (1 - w) * d
+    assert abs(tree_eval.composite_score(nrf, d) - expected) < 1e-9
+    # 0 only when BOTH components are 0
+    assert tree_eval.composite_score(0.0, 0.0) == 0.0
+    assert tree_eval.composite_score(0.0, 0.5) > 0.0
+    assert tree_eval.composite_score(0.5, 0.0) > 0.0
+    # bounded for every combination
+    for a in (0.0, 0.25, 0.5, 0.75, 1.0):
+        for b in (0.0, 0.25, 0.5, 0.75, 1.0):
+            v = tree_eval.composite_score(a, b)
+            assert 0.0 <= v <= 1.0, (a, b, v)
+    # an anti-correlated distance matrix clamps to 1 (it must not overshoot)
+    assert tree_eval.composite_score(1.0, 2.0) <= 1.0
+    print(f"  ✓ composite = {w}*nRF + {1-w:.1f}*(1-mantel), bounded in [0,1]")
 
 
-def test_label_requires_both_signals():
-    """Labels are relative to the 'none' baseline and need both signals."""
+def test_tree_level_composite_decides_and_lnl_is_only_reported():
+    """The tree-level composite decides; the lnL is reported, not decisive."""
     floor = {"composite_spread": 0.05}
-    base = {"loglik_per_site": -6.0, "composite_strict": 0.30}
+    base = {"loglik_per_site": -6.0, "composite": 0.30}
     scores = {
         "none": base,
-        # better: signal up, tree closer to the reference
-        "trimal_gappyout": {"loglik_per_site": -5.9, "composite_strict": 0.20},
-        # similar: signal up but the tree did not move (inside the band)
-        "bmge_default": {"loglik_per_site": -5.9, "composite_strict": 0.31},
-        # worse: signal destroyed
-        "esm_trim": {"loglik_per_site": -6.5, "composite_strict": 0.31},
+        # the tree moved closer AND the lnL dropped -> the tree decides "better"
+        "trimal_gappyout": {"loglik_per_site": -6.5, "composite": 0.20},
+        # the tree did not move (inside the band) -> similar
+        "bmge_default": {"loglik_per_site": -5.9, "composite": 0.31},
+        # the tree moved away -> worse
+        "esm_trim": {"loglik_per_site": -5.9, "composite": 0.45},
     }
     labels = tree_eval.label_candidates(scores, epsilon=0.002, floor=floor)
     assert labels["trimal_gappyout"]["label"] == "better", labels
+    assert labels["trimal_gappyout"]["lnl_diagnostic"] == "signal destroyed"
     assert labels["bmge_default"]["label"] == "similar", labels
     assert labels["esm_trim"]["label"] == "worse", labels
     assert labels["none"]["label"] == "similar", labels
-    print("  ✓ better/similar/worse is baseline-relative and needs both signals")
+    print("  ✓ the tree-level composite decides; the lnL is reported only")
 
 
 def test_no_mantel_p_value_is_produced():

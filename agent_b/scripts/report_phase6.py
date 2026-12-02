@@ -65,7 +65,7 @@ def metric_rows(records, split=None):
                 "split": rec.get("split"), "action": res["action"],
                 "label": res.get("label"),
                 "nrf": res.get("nrf"), "d_mantel": res.get("d_mantel"),
-                "composite": res.get("composite_strict", res.get("composite")),
+                "composite": res.get("composite"),
                 "ari": res.get("ari"),
                 "split_recovery": res.get("split_recovery"),
                 "dlnl_site": res.get("dlnl_site"),
@@ -127,6 +127,8 @@ def main() -> int:
     ap.add_argument("--out", default=str(config.REPORTS_DIR / "phase6_report.md"))
     args = ap.parse_args()
 
+    from agent_b.scripts import decide as decide_mod
+    policy = decide_mod.load_policy() or {}
     records = load_records()
     if not records:
         print(f"no records in {rag.store_path()} — run label_dataset.py first")
@@ -294,6 +296,39 @@ def main() -> int:
               "headroom, but none of the four trimmers exposes it in a way the "
               "observables can predict",
               ""]
+    # ---------- the composite, its tuning and the lnL diagnostic
+    from agent_b.scripts import thresholds as th
+    lines += ["", "## The composite", "",
+              "`composite = w * nRF + (1 - w) * (1 - mantel)` — a weighted sum of two "
+              "distances that each live in [0, 1], so the composite is bounded by 1 and "
+              "is 0 only when both components are 0 (\"perfect match\")."]
+    comp_cfg = policy.get("composite") or {}
+    if comp_cfg:
+        lines += ["",
+                  f"- adopted: **w = {comp_cfg.get('weight')}** on nRF (topology first), "
+                  f"form `{comp_cfg.get('form')}`",
+                  f"- AUC vs the tree outcome: {comp_cfg.get('auc_tree_outcome')} | "
+                  f"lnL-verdict agreement: {comp_cfg.get('lnl_verdict_agreement')}"]
+    lines += ["", "| action | max composite | mean deleted-column lnL | "
+              "tree says better, lnL says destroyed |", "|---|---|---|---|"]
+    for action in sorted({r["action"] for r in trows}):
+        sub = [r for r in trows if r["action"] == action]
+        mx = max((r.get("composite") or 0.0) for r in sub) if sub else 0.0
+        del_ln = [x.get("deleted_column_loglik") for x in sub
+                  if x.get("deleted_column_loglik") is not None]
+        disagree = sum(1 for x in sub
+                       if x.get("label") == "better"
+                       and (x.get("dlnl_site") or 0) < -0.002)
+        lines.append(f"| `{action}` | {mx:.3f} | "
+                     f"{(statistics.mean(del_ln) if del_ln else 0):.1f} | {disagree} |")
+    lines += ["",
+              "*deleted-column lnL* = lnL(untrimmed, all columns) − lnL(trimmed, retained "
+              "columns): how much fit the trim threw away (negative = it deleted "
+              "well-fitting columns).", "",
+              "The last column counts the cases where the **tree got closer** but the "
+              "log-likelihood dropped — the two metrics disagree there, which is why the "
+              "log-likelihood is reported rather than used as the verdict.", ""]
+
     lines += ["", "## Reading the table", "",
               "- lower is better for nRF / d_mantel / composite; **higher** is better "
               "for recovery, ARI and dlnl/site",

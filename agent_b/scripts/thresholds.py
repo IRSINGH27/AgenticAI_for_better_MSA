@@ -26,7 +26,11 @@ once, at the end.
 import statistics
 from collections import defaultdict
 
-SIGNALS = ("d_recovery", "d_composite", "d_lnl")
+# the driving signals are TREE-level (the tree is the ground truth); the
+# log-likelihood is reported as a diagnostic (how much signal a trim destroyed)
+# but it no longer drives the labels or the thresholds
+SIGNALS = ("d_composite", "d_recovery")
+DIAGNOSTIC_SIGNALS = ("d_lnl",)
 LOWER_IS_BETTER = {"d_recovery": False, "d_composite": True, "d_lnl": False}
 
 
@@ -46,9 +50,9 @@ def tree_deltas(records):
             if (sc.get("split_recovery") is not None
                     and base.get("split_recovery") is not None):
                 d_rec = sc["split_recovery"] - base["split_recovery"]
-            if (sc.get("composite_strict") is not None
-                    and base.get("composite_strict") is not None):
-                d_comp = sc["composite_strict"] - base["composite_strict"]
+            if (sc.get("composite") is not None
+                    and base.get("composite") is not None):
+                d_comp = sc["composite"] - base["composite"]
             d_ll = None
             if (sc.get("dlnl_site") is not None
                     and base.get("dlnl_site") is not None):
@@ -58,9 +62,12 @@ def tree_deltas(records):
                 "split": rec.get("split"), "action": action,
                 "label": sc.get("label"),
                 "d_recovery": d_rec, "d_composite": d_comp, "d_lnl": d_ll,
+                "dlnl_site": sc.get("dlnl_site"),
+                "deleted_column_loglik": sc.get("deleted_column_loglik"),
+                "composite": sc.get("composite"),
                 "features": rec.get("features") or {},
                 "recovery": sc.get("split_recovery"),
-                "composite": sc.get("composite_strict"),
+                "composite": sc.get("composite"),
             })
     return rows
 
@@ -123,6 +130,10 @@ def learn_thresholds(rows, models, signal, actions, cost=2.0):
         +1 for a correct "trim"   (the tree actually improved)
         +1 for a correct "skip"   (the tree did not get worse)
         -cost for a wrong "trim"  (the tree got worse -> the expensive error)
+
+    Ties are broken by the REALISED tree gain of the fired subset (the mean
+    delta-recovery of the cases that would be trimmed), i.e. the threshold is
+    judged by what the resulting trees actually look like.
     """
     taus = {}
     for action in actions:
@@ -133,19 +144,29 @@ def learn_thresholds(rows, models, signal, actions, cost=2.0):
         preds = [(r, predict_delta(models, action, r["features"], signal))
                  for r in subset]
         observed = sorted({round(p, 6) for _r, p in preds})
-        best_tau, best_q = None, None
+        # the signal direction matters: for a DISTANCE (lower is better) the
+        # trim fires when the predicted delta falls BELOW the threshold
+        lower_better = LOWER_IS_BETTER.get(signal, False)
+        best_tau, best_key = None, None
         for tau in observed:
             q = 0.0
+            fired = []
             for r, p in preds:
-                trim = (p > tau)
+                trim = (p < tau) if lower_better else (p > tau)
                 if trim and r["label"] == "better":
                     q += 1.0
                 elif trim and r["label"] == "worse":
                     q -= cost
                 elif not trim and r["label"] != "worse":
                     q += 1.0
-            if best_q is None or q > best_q:
-                best_q, best_tau = q, tau
+                if trim:
+                    fired.append(r)
+            # tie-break: the realised tree gain of the trimmed subset
+            gain = (statistics.mean([f.get("d_recovery") or 0.0 for f in fired])
+                    if fired else -9.9)
+            key = (round(q, 6), round(gain, 6))
+            if best_key is None or key > best_key:
+                best_key, best_tau = key, tau
         taus[action] = best_tau
     return taus
 

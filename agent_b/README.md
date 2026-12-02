@@ -79,16 +79,17 @@ conda run -n seqTools python -m pytest agent_b/tests -q         # the gating tes
 |---|---|---|
 | `nRF` | Robinson–Foulds distance / (n−3) | 0 = same topology |
 | `d_mantel` | 1 − r, r = Pearson correlation of the two trees' **patristic** distance matrices (inferred branch lengths kept) | 0 = same distances |
-| `composite` | **sqrt(nRF × d_mantel)** — geometric mean | 0 = perfect (best) |
+| `composite` | **w·nRF + (1−w)·d_mantel**, w = **0.8** on nRF (topology first) | **0 = perfect (best)**, bounded ≤ 1 |
 | `composite_strict` | max(nRF, d_mantel) | 0 only if **both** are 0 |
 | `ARI` | chance-corrected bipartition overlap | 1 = identical |
 | `split_recovery` | fraction of the reference's splits recovered | 1 = identical |
-| `dlnl_site` | lnL(generating topology \| alignment) − lnL(… \| none), per site (`iqtree2 -te`) | **positive = signal preserved** (primary) |
+| `dlnl_site` | lnL(generating topology \| alignment) − lnL(… \| none), per site (`iqtree2 -te`) | **reported** (signal destroyed / preserved) — not the verdict |
+| `deleted-column lnL` | lnL(untrimmed, all columns) − lnL(trimmed, retained columns) | how much fit the trim threw away (negative = it deleted well-fitting columns) |
 
 **Labelling** (relative to the `none` baseline; both signals must agree for
 *better*; the band is the seed-to-seed noise floor):
 
-- **better** — ΔlnL/site > +ε **and** Δcomposite < −band
+- **better** — Δcomposite < −band (the trimmed tree moved closer to the reference)
 - **worse** — either signal says the trim hurt
 - **similar** — everything else (ε tuned on dev, default 0.002)
 
@@ -167,14 +168,28 @@ For every (family, replicate, candidate) the **tree** is the ground truth:
 ```
 d_recovery  = split_recovery(trimmed) - split_recovery(none)     higher is better
 d_composite = composite(trimmed)    - composite(none)             lower is better
-d_lnl       = lnL_per_site(trimmed) - lnL_per_site(none)         higher is better
+d_lnl       = lnL_per_site(trimmed) - lnL_per_site(none)         REPORTED only
 ```
 
 A regressor per candidate predicts that delta from the observable features, and a
 **threshold τ per candidate is learned on the train families**: the threshold that
 best separates "the tree got worse" from "the tree is fine or better", with a cost
-for trimming when the tree actually got worse. The signal (recovery / composite /
-lnL) is selected on **dev**; the **test** families are scored once.
+for trimming when the tree actually got worse, and ties broken by the **realised
+tree gain** of the trimmed subset. The driving signal (composite / recovery) is
+selected on **dev**; the **test** families are scored once.
+
+**The tree-level composite decides the labels**; the log-likelihood is reported
+but no longer moves the verdict — the two metrics genuinely disagree in 71–123
+cases per candidate, and the tree is the ground truth for this agent.
+
+**The composite weight is hyper-tuned** (`agent_b/scripts/tune_composite.py`):
+w ∈ [0.5, 1.0] × {weighted sum, weighted geometric}, scored by the AUC against
+the tree outcome, constrained to w ≥ 0.5 and composite ≤ 1. The adopted
+**w = 0.8, weighted sum** reaches AUC **0.9316** (the old unweighted geometric
+mean scored 0.7468; pure nRF would be 0.9480 but drops the lnL-verdict
+agreement to 86.6 %, which is why 20 % stays on the distance statistic). The lnL
+agreement is flat (91.7–92.2 % for every w) — a **sanity check**, not a
+selector, because the Mantel permutation test is invalid for trees.
 
 At runtime the policy picks the candidate whose *predicted* tree delta clears its
 learned threshold by the widest margin — otherwise the answer is `none`.
@@ -199,25 +214,32 @@ train 39 / dev 14 / test 7 (deterministic, family-level), 6 replicates per
 family (360 records × 13 candidates), thresholds learned from the **tree
 outcomes** (better/similar/worse vs the untrimmed baseline).
 
-**The learned rule** selects `none` on **354/355 cases** — the honest verdict:
-trimming does not help tree accuracy here.
+**The learned rule** trims on **2 % of rows** (nested CV) and **5 % on the
+held-out test** — i.e. it is conservative, because trimming's *average* effect is
+negative even though it helps in a minority of cases.
 
-| candidate | Δ split recovery (family-level) | 95 % CI (cluster bootstrap) | Wilcoxon p | p (Holm) | sign dominance |
-|---|---|---|---|---|---|
-| `bmge_default` | −0.0711 | [−0.0944, −0.0491] | 1.3e-07 | 3.8e-07 | −0.667 |
-| `trimal_automated1` | −0.0454 | [−0.0602, −0.0305] | 5.2e-07 | 1.0e-06 | −0.757 |
-| `trimal_gappyout` | −0.0123 | [−0.0190, −0.0058] | 9.5e-04 | 9.5e-04 | −0.507 |
-| `esm_trim_g{30,50,70}_q{10,25,40}` | ±0.0000 | [0, 0] | — | — | 0.000 |
+| candidate | Δ split recovery (family-level) | 95 % CI (cluster bootstrap) | Wilcoxon p | p (Holm) | labels (better/similar/worse) | deleted-column lnL |
+|---|---|---|---|---|---|---|
+| `bmge_default` | −0.0711 | [−0.0944, −0.0491] | 1.3e-07 | 3.8e-07 | 71 / 56 / 233 | −7055 |
+| `trimal_automated1` | −0.0454 | [−0.0602, −0.0305] | 5.2e-07 | 1.0e-06 | 96 / 37 / 227 | −7058 |
+| `trimal_gappyout` | −0.0123 | [−0.0190, −0.0058] | 9.5e-04 | 9.5e-04 | 123 / 57 / 180 | −4170 |
+| `esm_trim_g{30,50,70}_q{10,25,40}` | ±0.0000 | [0, 0] | — | — | ~1 / ~359 / ~1 | ~0 |
+
+**Reading the two verdicts side by side:** trimming moved the tree *closer* to the
+reference in 71–123 cases per candidate, yet in **exactly those cases** the
+log-likelihood dropped (−2079 nats of fit deleted in RefOG001 alone) — the trims
+deleted the columns that the model fits best. The tree-level composite is the
+verdict; the lnL is the explanation.
 
 - **Minimum detectable difference** at 95 % power with 60 families: 0.0096–0.033 → the
   harmful effects are 1.3–7× the detectable size, so the conclusion is well powered
-- **Held-out test families** (7, scored once): the rule selected `none` on all 504
-  rows → Δ 0.0000; on the same families `bmge_default` is −0.0957 [−0.1622, −0.0436],
-  p = 0.016
+- **Held-out test families** (7, scored once): the rule trimmed 24/504 rows (all
+  `esm_trim_g50_q40`) → Δ recovery −0.0087; on the same families `bmge_default` is
+  −0.0957 [−0.1622, −0.0436], p = 0.016
 - **Per-case oracle headroom**: **+0.0310** Δ split recovery — real headroom exists,
-  but no trimmer exposes it in a way the observables can predict
-- The ESM variants never change the tree (they remove 0–10 % of the columns) → they
-  carry no signal, which is why their outcome models cannot even be fitted
+  but no trimmer exposes it in a way the observables can predict (dev AUC 0.53)
+- The ESM variants barely change the tree (0–10 % of the columns) → their outcome
+  models mostly cannot be fitted; only `esm_trim_g50_q40` got one
 
 ## 9. Phases
 

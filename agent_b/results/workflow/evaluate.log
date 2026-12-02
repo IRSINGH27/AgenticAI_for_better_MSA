@@ -1,22 +1,23 @@
 # Agent B — held-out evaluation (test families, scored once)
 
-**Date:** 2026-12-01T21:12:34  
+**Date:** 2026-12-02T11:45:20  
 **Test families:** 7 (RefOG003, RefOG008, RefOG014, RefOG036, RefOG039, RefOG041, RefOG055)  
-**Signal:** d_lnl | **thresholds learned on:** train families (signal selected on dev)
+**Signal:** d_recovery | **thresholds learned on:** train families (signal selected on dev)
 
 ## The learned selection vs `none`
 
-- rows evaluated: 504 | **trimmed 0 (0%)**
-- families where a trim was chosen: 0/7
-- Δ split recovery: **0.0000** — the learned rule selected `none` on every test case (no trim ran, so the tree is unchanged)
-- Wilcoxon signed-rank p = — | rank-biserial +0.000 | sign dominance +0.000
-- minimum detectable difference at 95 % power with 7 families: 0.0 (no trimmed rows -> no spread)
+- rows evaluated: 504 | **trimmed 24 (5%)**
+- families where a trim was chosen: 1/7
+- Δ split recovery: **-0.0087** (95 % CI [-0.0087, -0.0087], cluster bootstrap over families)
+- Wilcoxon signed-rank p = — | rank-biserial -0.400 | sign dominance -0.042
+- minimum detectable difference at 95 % power with 7 families: 0.053611
 
 ## What the selection chose
 
 | action | times chosen |
 |---|---|
-| `none` | 504 |
+| `none` | 480 |
+| `esm_trim_g50_q40` | 24 |
 
 ## Every candidate vs `none` on the same test families
 
