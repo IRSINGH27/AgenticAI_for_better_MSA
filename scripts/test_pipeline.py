@@ -1521,6 +1521,65 @@ def test_policy_selection_contract():
     print("✓ policy selection contract holds")
 
 
+def test_out_dir_outputs():
+    print("=== Testing --out-dir outputs ===")
+    import os
+    import sys
+    import tempfile
+    import json
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from run_pipeline import write_outputs
+
+    aln = """>seq1
+MKVLAAG
+>seq2
+MKV-AAG
+>seq3
+MKVLA-G
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = write_outputs(tmp, aln, ">seq1\nMKVLAAG\n")
+        assert os.path.isfile(paths["alignment"]), paths
+        assert os.path.isfile(paths["trimmed"]), paths
+        assert os.path.isfile(paths["decision"]), paths
+        with open(paths["alignment"]) as f:
+            assert f.read() == aln
+        # trimmed must be a column subset (same rows, cols <= input)
+        def rows(text):
+            seqs, name, buf = {}, None, []
+            for line in text.splitlines():
+                if line.startswith(">"):
+                    if name:
+                        seqs[name] = "".join(buf)
+                    name, buf = line[1:].strip(), []
+                else:
+                    buf.append(line.strip())
+            if name:
+                seqs[name] = "".join(buf)
+            return seqs
+        a_rows, t_rows = rows(aln), rows(open(paths["trimmed"]).read())
+        assert set(a_rows) == set(t_rows)
+        for k in t_rows:
+            assert len(t_rows[k]) <= len(a_rows[k]), (k, t_rows[k], a_rows[k])
+        with open(paths["decision"]) as f:
+            rec = json.load(f)
+        assert rec["action"] in (
+            "none", "trimal_gappyout", "trimal_automated1",
+            "bmge_default", "esm_trim",
+        ), rec
+        # trees are best-effort (iqtree2 may be unavailable)
+        if "tree" in paths:
+            assert os.path.isfile(paths["tree"])
+            assert open(paths["tree"]).read().strip().endswith(";")
+        if "trimmed_tree" in paths:
+            assert os.path.isfile(paths["trimmed_tree"])
+        print(f"  action={rec['action']} files={list(paths)}")
+    print("✓ out-dir outputs work\n")
+
+
 def main():
     print("Running all tests...\n")
 
@@ -1558,6 +1617,7 @@ def main():
     test_derive_warm_plan()
     test_test_only_datasets_never_leak_into_learning()
     test_policy_selection_contract()
+    test_out_dir_outputs()
 
     print("All tests completed!")
 

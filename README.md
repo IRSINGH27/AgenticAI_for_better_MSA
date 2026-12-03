@@ -176,6 +176,14 @@ python run_pipeline.py input.fasta
 # With options
 python run_pipeline.py input.fasta -n 15 -t 0.02 -p 3 -w 0.85
 
+# Write alignment, trimmed alignment, and trees to a directory
+#   OUT/alignment.afa      final alignment (Agent A)
+#   OUT/trimmed.afa        Agent B learned trimmer (column subset)
+#   OUT/tree.nwk           IQ-TREE from the final alignment
+#   OUT/trimmed_tree.nwk   IQ-TREE from the trimmed alignment
+#   OUT/decision.json      trim action + reason + file list
+python run_pipeline.py input.fasta --out-dir OUT
+
 # With ESM post-alignment analysis (conservation comparison + column report)
 python run_pipeline.py input.fasta -n 10 --esm-analysis
 

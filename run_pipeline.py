@@ -1,10 +1,90 @@
 import sys
 import os
+import json
+import shutil
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "scripts"))
 
 import argparse
 from pipeline_loop import run_pipeline
+from tree_runner import infer_tree_to
+
+
+def write_outputs(out_dir, alignment_text, fasta_text):
+    """Write alignment, Agent B trimmed alignment, both trees, decision.json.
+
+    Returns a dict of written paths. Tree/trim failures never raise — the
+    pipeline result is already on disk by the time this runs.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    paths = {}
+
+    aln_path = os.path.join(out_dir, "alignment.afa")
+    with open(aln_path, "w") as f:
+        f.write(alignment_text)
+    paths["alignment"] = aln_path
+
+    # Agent B learned trimmer (column subset; `none` = identity)
+    action, reason, trim_error = "none", "default", None
+    trimmed = alignment_text
+    try:
+        repo_root = os.path.dirname(os.path.abspath(__file__))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from agent_b.scripts import decide as b_decide
+        decision = b_decide.decide(
+            alignment_text,
+            fasta_text=fasta_text or "",
+            use_llm=False,
+            use_rag=True,
+        )
+        action = decision.get("action", "none")
+        reason = decision.get("reason", "")
+        trimmed = b_decide.apply_action(
+            action, alignment_text, fasta_text or ""
+        )
+        if not trimmed:
+            trimmed = alignment_text
+            action, reason = "none", "trimmer returned empty -> none"
+    except Exception as e:  # noqa: BLE001 — never fail a finished run
+        trim_error = f"{type(e).__name__}: {e}"
+        action, reason = "none", f"trim skipped ({trim_error})"
+        trimmed = alignment_text
+
+    trimmed_path = os.path.join(out_dir, "trimmed.afa")
+    with open(trimmed_path, "w") as f:
+        f.write(trimmed)
+    paths["trimmed"] = trimmed_path
+
+    # Tree from the final (untrimmed) alignment
+    tree_path = os.path.join(out_dir, "tree.nwk")
+    tree_ok = infer_tree_to(alignment_text, tree_path)
+    if tree_ok:
+        paths["tree"] = tree_path
+
+    # Tree from the trimmed alignment (reuse when trimmer was a no-op)
+    trimmed_tree_path = os.path.join(out_dir, "trimmed_tree.nwk")
+    if trimmed == alignment_text and tree_ok:
+        shutil.copyfile(tree_path, trimmed_tree_path)
+        trimmed_tree_ok = True
+    else:
+        trimmed_tree_ok = infer_tree_to(trimmed, trimmed_tree_path)
+    if trimmed_tree_ok:
+        paths["trimmed_tree"] = trimmed_tree_path
+
+    decision_rec = {
+        "action": action,
+        "reason": reason,
+        "trim_error": trim_error,
+        "tree_ok": tree_ok,
+        "trimmed_tree_ok": trimmed_tree_ok,
+        "files": {k: os.path.basename(v) for k, v in paths.items()},
+    }
+    decision_path = os.path.join(out_dir, "decision.json")
+    with open(decision_path, "w") as f:
+        json.dump(decision_rec, f, indent=2)
+    paths["decision"] = decision_path
+    return paths
 
 
 def main():
@@ -28,6 +108,11 @@ def main():
         choices=["auto", "heuristic", "bali", "learned"],
         default="auto",
         help="Decision policy: auto (default; bali if learned policy exists) | heuristic | bali | learned (no LLM)",
+    )
+    parser.add_argument(
+        "--out-dir",
+        default=None,
+        help="Write alignment.afa, trimmed.afa, tree.nwk, trimmed_tree.nwk, decision.json here",
     )
     args = parser.parse_args()
 
@@ -63,6 +148,14 @@ def main():
         print(f"  ESM post: gap {result.get('esm_gap_before')} -> {result.get('esm_gap_after')}")
     print("\nAlignment preview:")
     print(result['final_alignment'][:500])
+
+    if args.out_dir:
+        paths = write_outputs(
+            args.out_dir, result["final_alignment"], fasta_text or ""
+        )
+        print(f"\nOutputs written to {args.out_dir}:")
+        for name, path in paths.items():
+            print(f"  {name}: {path}")
 
 
 if __name__ == "__main__":
