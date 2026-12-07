@@ -58,6 +58,11 @@ def run_one(dataset: str, case: str, params: Dict, timeout: float) -> Dict:
         tmp_out.unlink()
 
     pargs: List[str] = [
+        # --policy learned: tune the PRODUCTION loop (learned policy, no LLM).
+        # The default `auto` resolves to `bali`, which asks the LLM on every
+        # decision — that is the legacy path, it times out at 120s/case and is
+        # not what the leaderboard reports as pipeline_learned.
+        "--policy", "learned",
         "-n", str(params["max_iterations"]),
         "-t", str(params["tolerance"]),
         "-p", str(params["patience"]),
@@ -167,17 +172,22 @@ def main() -> int:
                                  "n_cases", "runtime_s")},
         "n_trials": len(study.trials),
     }
+    # importance rides along in best_params.json so report.txt (which prints
+    # that file) carries the whole tuning result, not just the winner
+    try:
+        result["param_importance"] = {
+            k: round(v, 4) for k, v in
+            optuna.importance.get_param_importances(study).items()}
+    except Exception as e:  # noqa: BLE001 — needs enough completed trials
+        result["param_importance_error"] = str(e)
     BEST_PATH.write_text(json.dumps(result, indent=2))
 
     print("\n=== BEST TRIAL ===")
     print(json.dumps(result, indent=2))
-    try:
-        imp = optuna.importance.get_param_importances(study)
+    if "param_importance" in result:
         print("\n=== PARAM IMPORTANCE ===")
-        for k, v in imp.items():
+        for k, v in result["param_importance"].items():
             print(f"  {k:20s} {v:.4f}")
-    except Exception as e:  # noqa: BLE001
-        print(f"(importance unavailable: {e})")
     print(f"\nSaved → {BEST_PATH}")
     return 0
 

@@ -1,8 +1,9 @@
 # Agent B — training-tree assembly
 
-**Date:** 2026-12-01T20:05:04  
+**Date:** 2026-12-07T12:05:03  
 **Source:** Open_Orthobench (davidemms/Open_Orthobench), master (local copy in `agent_b/data/`)  
-**Usable families:** 57 | **assembled (pilot):** 57
+**Usable families:** 57 | **assembled (pilot):** 57  
+**Dataset (folder scan, what the labels use):** 60 families — includes RefOG021, RefOG063, RefOG069 (below the identity filter, assembled earlier, kept so the labelled records stay reproducible)
 
 Filters: min_tips=10, max_tips=200, min_expected_identity=0.1 — the trees keep their **own rates** (no rescaling).
 

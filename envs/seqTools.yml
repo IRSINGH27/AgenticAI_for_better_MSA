@@ -33,6 +33,7 @@ dependencies:
       - torch==2.15.0            # CUDA 12.x (cu132); CPU fallback via MSA_ESM_DEVICE
       - transformers==5.7.0      # ESM-2 (same version as the AI env)
       - requests                 # Agent B's ollama client
+      - optuna                   # benchmark parameter tuner (benchmark/opt_tune.py)
 
 # Agent-B-specific runtime notes
 #  * IQ-TREE 2.4.0: `-m LG+G -fast -alrt 1000`  (UFBoot `-B` is refused

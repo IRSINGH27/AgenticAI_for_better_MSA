@@ -1,7 +1,30 @@
 ======================================================================================================================
-M-AGENTS BENCHMARK REPORT — generated 2026-12-01 13:10:31
+M-AGENTS BENCHMARK REPORT — generated 2026-12-07 15:12:54
 source: benchmark/results/results.jsonl   rows ok: 194   failed: 16   files: ['bali3', 'sabre']
 ======================================================================================================================
+
+=== FAILED RUNS (16) ===
+  15 wall-clock timeouts, 1 tool/input error; 16 of 16 are on pipeline/pipeline_llm — the
+  previous LLM loop, which hit its per-case budget. Not scoring, dataset or disk failures.
+dataset    case         method           error
+----------------------------------------------------------------------------------------------------------------------
+bali3      BB11001      pipeline         TimeoutError: pipeline exceeded 120.0s
+bali3      BB11005      pipeline         TimeoutError: pipeline exceeded 180.0s
+sabre      sup_013      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_016      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_017      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_025      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_031      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_036      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_038      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_045      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_049      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_057      pipeline         TimeoutError: pipeline exceeded 300.0s
+sabre      sup_063      pipeline         RuntimeError: pipeline failed rc=1: et 'l' is unknown. === Please check site 2 in sequence 1. === === To make an alignment that has unusual characters
+sabre      sup_067      pipeline         TimeoutError: pipeline exceeded 300.0s
+bali3      BB11001      pipeline_llm     TimeoutError: pipeline exceeded 120.0s
+bali3      BB11005      pipeline_llm     TimeoutError: pipeline exceeded 300.0s
+----------------------------------------------------------------------------------------------------------------------
 
 === LEADERBOARD (mean over cases unless stated; sec_μ=mean runtime, sec_med=median) ===
 dataset    method       n      SP  SP_med      TC    gap%  hill_q1    cons   ident  aln_len   in_len   sec_μ  sec_med
@@ -23,6 +46,7 @@ sabre      pipeline_learned   40   0.740   0.848   0.552    24.2     2.16   0.04
   best single  : muscle    bali3/BB11001  SP=1.000 TC=1.000 (4 seqs, 57 ref cols)
 
 === DIVERSITY SPLIT (pctid in conservative regions; conserved >= 30%, diverse < 30%) ===
+  43 conserved / 151 diverse runs — split by pctid in conservative regions (info/pctids.txt); the tables below aggregate every dataset x method.
 
 === CONSERVED SETS ===
 dataset    method       n      SP      TC    gap%  aln_len   sec_μ
@@ -61,6 +85,47 @@ ref11    pipeline     8   0.145   0.034     6.5   133.1
 ref11    pipeline_learned   10   0.728   0.529    38.4     9.9
 ref11    pipeline_llm    8   0.515   0.290    10.7   172.0
 -------------------------------------------------------
+
+=== CORRELATION of our metrics vs reference SP (n=194 runs) ===
+  metric            pearson_r    p-value   reading
+  gap_fraction         -0.074     0.3023   gap% is NOT a good proxy for accuracy
+  hill_q1_avg          -0.109     0.1314   diversity vs accuracy relationship
+  conservation          0.321     0.0000   conservation vs accuracy relationship
+  identity              0.540     0.0000   sequence similarity predicts best method
+  sp_score              0.473     0.0000   our in-loop sp_score vs true SP
+
+=== OPTUNA BEST PARAMS ===
+{
+  "dataset": "bali3",
+  "sampler": "random",
+  "best_value": 0.988782,
+  "best_params": {
+    "max_iterations": 22,
+    "tolerance": 0.0005399616272305192,
+    "patience": 5,
+    "warm_start": 0.6605389970121152,
+    "esm_post": "if_bad",
+    "esm_alpha": 3.3076894326391386,
+    "esm_analysis": true
+  },
+  "best_attrs": {
+    "mean_tc": 0.948242,
+    "mean_gap": 0.1766,
+    "mean_hill_q1": 2.9524999999999997,
+    "n_cases": 4,
+    "runtime_s": 123.7
+  },
+  "n_trials": 10,
+  "param_importance": {
+    "esm_alpha": 0.2682,
+    "warm_start": 0.2539,
+    "tolerance": 0.2335,
+    "max_iterations": 0.2198,
+    "patience": 0.0204,
+    "esm_analysis": 0.0032,
+    "esm_post": 0.001
+  }
+}
 
 === COLUMN GLOSSARY ===
   column           meaning / formula

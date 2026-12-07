@@ -1,10 +1,11 @@
 # BENCHMARK_STATS — every statistic, one document
 
-**Generated:** 2026-12-03 · **Branch:** `main` @ `b6344cd`
+**Generated:** 2026-12-03 · **Branch:** `main` @ `b6344cd` · **§10 updated:** 2026-12-07
 
 Single aggregation of all benchmark statistics in this repository. Every section
-names its source artifact and date. Where a planned statistic was never produced,
-it is listed under [§10 Not run](#10-not-run) rather than omitted silently.
+names its source artifact and date. Planned-but-unrun statistics are tracked under
+[§10 Planned statistics](#10-planned-statistics) rather than omitted silently —
+four of the five were produced on 2026-12-07, one remains open.
 
 Narrative and methods live in [PIPELINE_REPORT.md](PIPELINE_REPORT.md).
 This file is the numbers.
@@ -222,7 +223,7 @@ a different, larger bali3 run: 76 cases across ref11..ref50.)
 | cons/div | pctid ≥ 30 % = conserved, < 30 % = diverse (`info/pctids.txt`) |
 | class | BAliBASE ref set from case id (ref11 equidistant … ref50 repeats) |
 | sp_score | **internal** SP approximation without a reference — do not confuse with SP |
-| pearson_r | correlation of our metric vs reference SP (`report.py --corr`, **not run**) |
+| pearson_r | correlation of our metric vs reference SP (`report.py --corr`, run 2026-12-07 → `report.txt` §CORRELATION) |
 
 ---
 
@@ -664,18 +665,18 @@ Regenerate: `conda run -n seqTools python agent_b/scripts/verify_tools.py`.
 
 ---
 
-## 10. Not run
+## 10. Planned statistics
 
-Planned in `benchmark/PLAN.md` / `benchmark/README.md` (2026-11-27) but **no
-artifact exists in the repository** as of 2026-12-03:
+Planned in `benchmark/PLAN.md` / `benchmark/README.md` (2026-11-27). Status as of
+**2026-12-07**: four produced, one still open.
 
 | planned item | expected artifact | status |
 |---|---|---|
-| Optuna parameter tuning (`opt_tune.py`) | `benchmark/results/optuna.db`, `best_params.json`, trial/importance table | **never produced** |
-| Metric-vs-SP correlations (`report.py --corr`) | correlation table (pearson r + p per metric) | **never produced** |
-| Diversity-split section of `report.txt` | filled `=== DIVERSITY SPLIT ===` block | **empty in report.txt** (conserved/diverse tables in §4.2 do exist separately) |
-| Enumerated failed benchmark rows | list of the 16 failed cases | **not summarized** (raw rows only in `results.jsonl`) |
-| Nested-CV raw log for Agent B | standalone JSON/log with fold-level scores | **fold-level log not produced** — aggregate numbers live in `sim_trim_policy.json` (`cross_validation`, §6.6) |
+| Optuna parameter tuning (`opt_tune.py`) | `benchmark/results/optuna.db`, `best_params.json`, trial/importance table | **produced 2026-12-07** — pilot study: 10 trials × 6 cases, random sampler, bali3, all 10 COMPLETE. The tuner now passes `--policy learned`, i.e. it tunes the production loop (the old default `auto` resolves to the LLM path and timed out at 120 s/case). `optuna.db` / `best_params.json` are local (`results/` is git-ignored); best params + parameter importance are printed in `report.txt` §OPTUNA BEST PARAMS. Best: `max_iterations 22, tolerance 5.4e-4, patience 5, warm_start 0.66, esm_post if_bad, esm_alpha 3.31, esm_analysis true` (value 0.9888, mean TC 0.948); importance: esm_alpha 0.27, warm_start 0.25, tolerance 0.23, max_iterations 0.22, patience 0.02, esm_analysis 0.003, esm_post 0.001 |
+| Metric-vs-SP correlations (`report.py --corr`) | correlation table (pearson r + p per metric) | **produced 2026-12-07** — `report.txt` §CORRELATION (n=194): identity r=0.540, sp_score r=0.473, conservation r=0.321 (all p<0.001); hill_q1 r=−0.109 and gap_fraction r=−0.074 (both n.s.) |
+| Diversity-split section of `report.txt` | filled `=== DIVERSITY SPLIT ===` block | **filled 2026-12-07** — the header now carries a counts line (43 conserved / 151 diverse runs of 194); the conserved/diverse tables under it (mirrored in §4.2) were always present |
+| Enumerated failed benchmark rows | list of the 16 failed cases | **produced 2026-12-07** — `report.txt` §FAILED RUNS lists all 16: 15 wall-clock timeouts + 1 MAFFT input error (`sup_063`, illegal character), every one on `pipeline`/`pipeline_llm` = the previous LLM loop |
+| Nested-CV raw log for Agent B | standalone JSON/log with fold-level scores | **still not produced** (2026-12-07) — aggregate numbers live in `sim_trim_policy.json` (`cross_validation`, §6.6); producing it needs a nested-CV re-run |
 
 ---
 
@@ -713,7 +714,7 @@ were reconciled to phase6_report values on 2026-12-03.
 | `benchmark/results/run_logs/` | 1 000+ files | per-run step logs |
 | `agent_b/rag_store/trim_observations.jsonl` | 360 records | §6 tree metrics + labels |
 | `agent_b/reports/phase6_*.md` | — | §6–§7 authoritative Agent B tables |
-| `report.txt` | 87 lines | §4–§5 full leaderboard + glossary |
+| `report.txt` | 152 lines | §4–§5 leaderboard + glossary, plus §FAILED RUNS (16), §DIVERSITY counts, §CORRELATION, §OPTUNA BEST PARAMS |
 
 ---
 
@@ -724,8 +725,13 @@ were reconciled to phase6_report values on 2026-12-03.
 python benchmark/evaluate.py --workers 4
 python benchmark/cv_policy.py --folds 5 --esm
 
-# Leaderboard
-conda run -n bench python benchmark/report.py --corr   # --corr has never been run
+# Leaderboard + every stats section (failed runs, diversity counts,
+# correlations, optuna best params) — env: seqTools (has optuna)
+python benchmark/report.py --corr
+
+# Optuna pilot study that feeds §10 (10 trials x 6 cases, ~25 min;
+# results/ is git-ignored, its summary lands in report.txt)
+python benchmark/opt_tune.py --sampler random --trials 10 --n-cases 6 --dataset bali3
 
 # Agent B (full workflow)
 python agent_b/scripts/run_workflow.py --all

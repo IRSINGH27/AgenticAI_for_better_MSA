@@ -37,9 +37,10 @@ DIVERSE_CUTOFF = 30.0  # pctid below this = "diverse", >= this = "conserved"
 # ---------------------------------------------------------------- data loading
 
 def load_rows():
+    """-> (ok rows, failed rows). A failed row keeps its error text."""
     if not RESULTS_LOG.exists():
         sys.exit(f"No results at {RESULTS_LOG} — run bench_runner.py first.")
-    rows, errors = [], 0
+    rows, failed = [], []
     for line in RESULTS_LOG.read_text().splitlines():
         if not line.strip():
             continue
@@ -48,10 +49,10 @@ def load_rows():
         except json.JSONDecodeError:
             continue
         if r.get("error"):
-            errors += 1
+            failed.append(r)
         else:
             rows.append(r)
-    return rows, errors
+    return rows, failed
 
 
 def fmt(x, nd=3):
@@ -175,6 +176,29 @@ def print_header(rows, errors):
     print("=" * 118)
 
 
+def print_failures(failed):
+    """Enumerate every failed run so the count in the header is auditable."""
+    if not failed:
+        return
+    n_to = sum(1 for r in failed if "Timeout" in str(r.get("error", "")))
+    n_old = sum(1 for r in failed if str(r.get("method")) in
+                ("pipeline", "pipeline_llm"))
+    print(f"\n=== FAILED RUNS ({len(failed)}) ===")
+    print(f"  {n_to} wall-clock timeouts, {len(failed) - n_to} tool/input error;"
+          f" {n_old} of {len(failed)} are on pipeline/pipeline_llm — the")
+    print("  previous LLM loop, which hit its per-case budget. Not scoring,"
+          " dataset or disk failures.")
+    hdr = (f"{'dataset':10s} {'case':12s} {'method':16s} error")
+    print(hdr)
+    print("-" * 118)
+    for r in sorted(failed, key=lambda r: (str(r.get("method")),
+                                           str(r.get("case")))):
+        err = " ".join(str(r.get("error")).split())
+        print(f"{str(r.get('dataset')):10s} {str(r.get('case')):12s} "
+              f"{str(r.get('method')):16s} {err[:150]}")
+    print("-" * 118)
+
+
 LB_COLS = ("dataset", "method", "n", "SP", "SP_med", "TC", "gap%", "hill_q1",
            "cons", "ident", "aln_len", "in_len", "sec_μ", "sec_med")
 
@@ -255,8 +279,10 @@ def print_diversity(rows):
             div.append(r)
     print("\n=== DIVERSITY SPLIT (pctid in conservative regions; "
           f"conserved >= {DIVERSE_CUTOFF:.0f}%, diverse < {DIVERSE_CUTOFF:.0f}%) ===")
-    if unknown:
-        print(f"  ({len(unknown)} runs have no pctid entry — excluded)")
+    print(f"  {len(cons)} conserved / {len(div)} diverse runs"
+          + (f" / {len(unknown)} without a pctid entry" if unknown else "")
+          + " — split by pctid in conservative regions (info/pctids.txt);"
+          " the tables below aggregate every dataset x method.")
     _split_table(rows, cons, "CONSERVED SETS")
     _split_table(rows, div, "DIVERSE SETS")
 
@@ -397,8 +423,9 @@ def main() -> int:
     ap.add_argument("--corr", action="store_true", help="metric-vs-SP correlations")
     args = ap.parse_args()
 
-    rows, errors = load_rows()
-    print_header(rows, errors)
+    rows, failed = load_rows()
+    print_header(rows, len(failed))
+    print_failures(failed)
     lb = leaderboard(rows)
     print_leaderboard(lb)
     print_best(rows, lb)

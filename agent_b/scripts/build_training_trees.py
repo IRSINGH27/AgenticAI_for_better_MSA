@@ -243,6 +243,13 @@ def main() -> int:
         })
         assembled.append(fam)
 
+    # the folder — not this manifest — is what the labels use: label_dataset
+    # walks trainingTrees/ via trees.load_families(require_tree=True), so a
+    # family assembled before a filter existed stays in the dataset. Record
+    # both numbers so "usable" (filter) and "dataset" (folder) never disagree.
+    dataset = sorted(f["family"] for f in trees.load_families(require_tree=True))
+    filtered_but_present = sorted(set(dataset) - set(usable))
+
     # manifest
     manifest = {
         "created": datetime.now().isoformat(timespec="seconds"),
@@ -253,6 +260,9 @@ def main() -> int:
         "n_usable_families": len(usable),
         "pilot_families": pilot,
         "assembled": assembled,
+        "n_dataset_families": len(dataset),
+        "dataset_families": dataset,
+        "filtered_but_present": filtered_but_present,
         "excluded": {f: v for f, v in families.items() if v["status"] != "usable"},
         "families": report_rows,
     }
@@ -265,7 +275,11 @@ def main() -> int:
         "",
         f"**Date:** {manifest['created']}  ",
         f"**Source:** {manifest['source']} (local copy in `agent_b/data/`)  ",
-        f"**Usable families:** {len(usable)} | **assembled (pilot):** {len(assembled)}",
+        f"**Usable families:** {len(usable)} | **assembled (pilot):** {len(assembled)}  ",
+        f"**Dataset (folder scan, what the labels use):** {len(dataset)} families"
+        + (f" — includes {', '.join(filtered_but_present)} (below the identity"
+           f" filter, assembled earlier, kept so the labelled records stay"
+           f" reproducible)" if filtered_but_present else ""),
         "",
         "Filters: " + ", ".join(f"{k}={v}" for k, v in manifest["filters"].items())
         + " — the trees keep their **own rates** (no rescaling).",

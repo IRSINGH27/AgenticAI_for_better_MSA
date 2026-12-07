@@ -56,10 +56,14 @@ benchmark/
 - **Stats live in [`BENCHMARK_STATS.md`](../BENCHMARK_STATS.md)** — the full
   leaderboard (all columns), held-out test, CV, and every other benchmark number
   aggregated in one place. `report.txt` is the leaderboard source.
-- **Not run** (planned here, no artifacts produced): Optuna tuning
-  (`opt_tune.py` → `results/optuna.db`, `best_params.json`) and metric-vs-SP
-  correlations (`report.py --corr`). The layout comment about `optuna.db` is
-  aspirational until one of those is executed.
+- **Tuning + correlations: run 2026-12-07** — Optuna pilot study
+  (`opt_tune.py --sampler random --trials 10 --n-cases 6` → local
+  `results/optuna.db`, `best_params.json`; `results/` is git-ignored) and
+  metric-vs-SP correlations (`report.py --corr`). Both summaries are printed in
+  [`report.txt`](../report.txt) (§OPTUNA BEST PARAMS incl. parameter
+  importance, §CORRELATION). The tuner passes `--policy learned`, so it
+  measures the production loop — the old default `auto` resolves to the LLM
+  path and hit the 120 s/case timeout.
 - **Isolation**: bench runs set `MSA_KNOWLEDGE_DIR=benchmark/data/kb` and
   `MSA_LOGS_DIR=benchmark/results/run_logs` — the real `knowledge/` (and the
   running batch) is never touched.

@@ -55,11 +55,11 @@ ref20 = similar, ref30 = divergent, ref40 = extreme, ref50 = long
 | out-of-sample mode comparison (SP) | thresholds 0.8845 · class 0.8840 · tree 0.8802 · always-muscle 0.8846 |
 | external SABRE cross-check (test-only) | policy = MUSCLE exactly: SP 0.740 / TC 0.552 @ 7.7 s vs previous LLM loop 204 s |
 
-### A5. Measured action vocabulary (TRAIN + DEV SP, 11 actions)
+### A5. Measured action vocabulary (TRAIN + DEV SP, all 11 actions)
 
-| muscle:align | muscle:super5 | mafft `--auto` +pen | mafft `--auto` | mafft `--globalpair` +pen | mafft `--globalpair` | mafft `--localpair` (+pen) | mafft `--genafpair` (+pen) | mafft `--retree 1` |
-|---|---|---|---|---|---|---|---|---|
-| **0.8846** | 0.8681 | 0.8672 | 0.8643 | 0.8563 | 0.8547 | 0.8434 | 0.8288 | 0.8070 |
+| muscle:align | muscle:super5 | mafft `--auto` +pen | mafft `--auto` | mafft `--globalpair` +pen | mafft `--globalpair` | mafft `--localpair` +pen | mafft `--localpair` | mafft `--genafpair` +pen | mafft `--genafpair` | mafft `--retree 1` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **0.8846** | 0.8681 | 0.8672 | 0.8643 | 0.8563 | 0.8547 | 0.8434 | 0.8431 | 0.8288 | 0.8287 | 0.8070 |
 
 `+pen` = MAFFT with the padding strategy flag. `mafft --retree 1` is the
 rejected action (runner downgrades it).
@@ -105,20 +105,20 @@ result, not noise.
 
 ### B3. TEST set — every candidate vs `none` (7 families, scored once)
 
-| action | Δ recovery | 95 % CI (cluster bootstrap) | Wilcoxon p | Holm |
-|---|---|---|---|---|
-| `bmge_default` | −0.0957 | [−0.1622, −0.0436] | 0.0156 | 0.051 |
-| `trimal_automated1` | −0.0479 | [−0.0673, −0.0283] | 0.0156 | 0.051 |
-| `trimal_gappyout` | −0.0108 | [−0.0250, +0.0001] | 0.156 | 0.469 |
-| 9 × `esm_trim_*` | +0.0000 | [0, 0] | — | — |
+| action | Δ recovery | 95 % CI (cluster bootstrap) | Wilcoxon p |
+|---|---|---|---|
+| `bmge_default` | −0.0957 | [−0.1622, −0.0436] | 0.016 |
+| `trimal_automated1` | −0.0479 | [−0.0673, −0.0283] | 0.016 |
+| `trimal_gappyout` | −0.0108 | [−0.0250, +0.0001] | 0.156 |
+| 9 × `esm_trim_*` | +0.0000 | [0, 0] | — |
 
 ### B4. TRAIN set — inferential statistics (Δ split recovery vs `none`, Holm-corrected)
 
 | candidate | Δ recovery | 95 % CI | p (Holm) | rank-biserial |
 |---|---|---|---|---|
-| `bmge_default` | −0.0711 | [−0.0944, −0.0491] | 3.8e-07 | −0.62 |
-| `trimal_automated1` | −0.0454 | [−0.0602, −0.0305] | 1.0e-06 | −0.55 |
-| `trimal_gappyout` | −0.0123 | [−0.0190, −0.0058] | 9.5e-04 | −0.27 |
+| `bmge_default` | −0.0711 | [−0.0944, −0.0491] | 3.8e-07 | −0.812 |
+| `trimal_automated1` | −0.0454 | [−0.0602, −0.0305] | 1.0e-06 | −0.757 |
+| `trimal_gappyout` | −0.0123 | [−0.0190, −0.0058] | 9.5e-04 | −0.507 |
 | 9 × `esm_trim_*` | ±0.0000 | [0, 0] | — | — |
 
 ### B5. The learned rule
