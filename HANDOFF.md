@@ -340,12 +340,12 @@ User FASTA File
 | phase | work | state |
 |---|---|---|
 | 0 | repo inspection, Agent A discovery, tool verification | **done** (`agent_b/reports/phase0_plan.md`) |
-| 1 | tree-folder validation (stop & ask if <10 independent families) | **done** — 57 usable Open_Orthobench families, 0 parse failures, 0 duplicates (`agent_b/reports/phase1_trees.md`) |
+| 1 | tree-folder validation (stop & ask if <10 independent families) | **done** — 60 usable Open_Orthobench families, 0 parse failures, 0 duplicates (`agent_b/reports/phase1_trees.md`) |
 | 2 | `agent_b/` skeleton + the gating tests (column subset, import boundary, do-nothing, split leakage) | **done** (`agent_b/reports/phase2_report.md`, 16 passed / 1 skipped) |
 | 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **done** — machinery + real pilot (`agent_b/reports/phase3_metrics.md`, `phase3_dryrun_synthetic.md`) |
 | 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
 | 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
-| 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 57 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
+| 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 60 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
 
 - **Final result (Agent B, 57 Open_Orthobench families, 360 records, 13 candidates)**:
   the thresholds are learned from the **tree outcomes**; the **tree-level composite
@@ -362,7 +362,7 @@ User FASTA File
   rows, scored once, all `esm_trim_g50_q40`; d_recovery -0.0087). Per candidate vs
   `none`: BMGE -0.0711 [-0.0944,-0.0491] (Holm p=3.8e-07), trimal_automated1
   -0.0454 (p=1.0e-06), trimal_gappyout -0.0123 (p=9.5e-04); MDD at 95 % power
-  with 60 families 0.0096-0.033. Per-case oracle headroom **+0.0310** — real
+  with 60 families 0.0096-0.033. Per-case oracle headroom **+0.0299** — real
   headroom, but not predictable from the observables (dev AUC 0.53).
 - **Workflow**: `agent_b/scripts/run_workflow.py --all` (staged, resumable:
   fetch -> assemble -> validate -> labels -> train -> labels-test -> evaluate ->

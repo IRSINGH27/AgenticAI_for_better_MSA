@@ -7,7 +7,9 @@ trained and evaluated — its verdict on the data measured so far is *do not tri
 This is the **single document** for the whole pipeline: what each agent does, what
 it learned, every statistic we measured, and what remains open. Per-agent
 details live in `agent_b/README.md` (Agent B) and Appendix A below (Agent A sprint)
-and `REVIEW_BRIEF.md` (the reviewer's brief).
+and `REVIEW_BRIEF.md` (the reviewer's brief). For a presentation, use
+**[SLIDE_STATS.md](SLIDE_STATS.md)** (per-agent tables, train/dev/test, glossary);
+for every raw number, **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)**.
 
 ---
 
@@ -22,7 +24,7 @@ flowchart TD
         A4 --> A5["runtime: probe - select - run - accept"]
     end
     subgraph BG["Agent B - trimmer (tree-based, no BAliBASE)"]
-        B1["real trees<br/>Open_Orthobench, 57 families"] --> B2["AliSim - scale - subsample"]
+        B1["real trees<br/>Open_Orthobench, 60 families"] --> B2["AliSim - scale - subsample"]
         B2 --> B3["Agent A aligns the simulated sequences"]
         B3 --> B4["13 candidate trims<br/>none / trimAl x2 / BMGE / ESM grid"]
         B4 --> B5["IQ-TREE 2 per candidate<br/>LG+G -fast -alrt 1000"]
@@ -115,7 +117,7 @@ downgraded to `--auto` · the benchmark harness hid the policy behind
 
 ### 3.1 What it does
 
-1. **Real trees** (Open_Orthobench, 57 usable families: 10–200 tips, expected
+1. **Real trees** (Open_Orthobench, 60 usable families: 10–200 tips, expected
    identity ≥ 0.10) → scaled/subset → **AliSim** (IQ-TREE 2, model LG, fixed seeds)
    → sequences → **Agent A** aligns them (frozen, `--policy learned`)
 2. **13 candidate trims** are applied to Agent A's alignment: `none`,
@@ -190,7 +192,7 @@ the lnL is the explanation.
 - **held-out test** (7 families, 504 rows, scored once): trimmed 24 rows (5 %, all
   `esm_trim_g50_q40`), Δ recovery **−0.0087**; on the same families
   `bmge_default` is −0.0957 [−0.1622, −0.0436], p = 0.016
-- **per-case oracle headroom +0.0310** Δ split recovery — real headroom, but not
+- **per-case oracle headroom +0.0299** Δ split recovery — real headroom, but not
   predictable from the observables (dev AUC 0.53 for "trimming helps")
 
 ### 3.5 Verdict
@@ -618,7 +620,7 @@ ARI, split recovery, and the fixed-topology log-likelihood (`iqtree2 -te`) as th
 baseline (both signals must agree; the band is the seed-to-seed noise floor; no
 Mantel p-value, which is invalid for trees).
 
-**Final result (tree-based, Open_Orthobench, 57 families / 360 records / 13
+**Final result (tree-based, Open_Orthobench, 60 families / 360 records / 13
 candidates):** the thresholds are learned from the **tree outcomes**, and the
 **tree-level composite decides** the labels while the log-likelihood is *reported*
 (the two disagree in 71–123 cases per candidate: trimming moved the tree closer in
@@ -630,7 +632,7 @@ unweighted geometric mean; bounded ≤ 1, max observed 0.963). The rule trims on
 scored once). Per candidate vs `none`: `bmge_default` −0.0711 [−0.0944, −0.0491]
 (Holm p = 3.8e-07), `trimal_automated1` −0.0454 (p = 1.0e-06), `trimal_gappyout`
 −0.0123 (p = 9.5e-04); the MDD at 95 % power with 60 families is 0.0096–0.033. The
-per-case oracle headroom is **+0.0310** recovery — real headroom, but not
+per-case oracle headroom is **+0.0299** recovery — real headroom, but not
 predictable from the observables (dev AUC 0.53).
 
 Everything runs from one command: `python agent_b/scripts/run_workflow.py --all`

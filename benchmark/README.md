@@ -53,20 +53,27 @@ benchmark/
 
 ## Notes
 
+- **Stats live in [`BENCHMARK_STATS.md`](../BENCHMARK_STATS.md)** — the full
+  leaderboard (all columns), held-out test, CV, and every other benchmark number
+  aggregated in one place. `report.txt` is the leaderboard source.
+- **Not run** (planned here, no artifacts produced): Optuna tuning
+  (`opt_tune.py` → `results/optuna.db`, `best_params.json`) and metric-vs-SP
+  correlations (`report.py --corr`). The layout comment about `optuna.db` is
+  aspirational until one of those is executed.
 - **Isolation**: bench runs set `MSA_KNOWLEDGE_DIR=benchmark/data/kb` and
   `MSA_LOGS_DIR=benchmark/results/run_logs` — the real `knowledge/` (and the
   running batch) is never touched.
 - **Pipeline subprocesses** run under the `AI` env python (torch/ESM/Ollama);
   the harness itself runs under the `bench` env.
 - **Resume**: `--resume` skips rows already in `results.jsonl`; Optuna study
-  lives in `results/optuna.db` (also resumable).
+  lives in `results/optuna.db` (also resumable) — *if* a study has been run.
 - **Dataset note**: reference files use `.` as gap and lowercase for
   non-assessment regions — the scorer handles both.
 - **Early finding (smoke, 5 BAliBASE cases)**: raw MAFFT/MUSCLE already score
   SP ≈ 0.6–1.0, while the pipeline's in-loop ESM probe (rule: gap ∈ [0.12,0.4]
   → try esm2) switches away from mafft and drops SP to ≈ 0.1–0.2 — the ESM
-  star-aligner is much weaker than MAFFT on these sets. Tuning + the full run
-  will quantify this; it is exactly the kind of regression the benchmark exists
-  to catch.
+  star-aligner is much weaker than MAFFT on these sets. Superseded by the full
+  leaderboard in `report.txt` / `BENCHMARK_STATS.md` (the learned policy no
+  longer takes that path).
 
 See [PLAN.md](PLAN.md) for the full design.

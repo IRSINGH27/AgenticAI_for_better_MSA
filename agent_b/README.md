@@ -212,7 +212,7 @@ The unit of analysis is the **family** (replicates are clustered):
 
 ## 8. Final results (57 Open_Orthobench families, 360 records, 13 candidates)
 
-**Setup**: 57 usable families (10–200 tips, expected identity ≥ 0.10), split
+**Setup**: 60 usable families (10–200 tips, expected identity ≥ 0.10), split
 train 39 / dev 14 / test 7 (deterministic, family-level), 6 replicates per
 family (360 records × 13 candidates), thresholds learned from the **tree
 outcomes** (better/similar/worse vs the untrimmed baseline).
@@ -239,7 +239,7 @@ verdict; the lnL is the explanation.
 - **Held-out test families** (7, scored once): the rule trimmed 24/504 rows (all
   `esm_trim_g50_q40`) → Δ recovery −0.0087; on the same families `bmge_default` is
   −0.0957 [−0.1622, −0.0436], p = 0.016
-- **Per-case oracle headroom**: **+0.0310** Δ split recovery — real headroom exists,
+- **Per-case oracle headroom**: **+0.0299** Δ split recovery — real headroom exists,
   but no trimmer exposes it in a way the observables can predict (dev AUC 0.53)
 - The ESM variants barely change the tree (0–10 % of the columns) → their outcome
   models mostly cannot be fitted; only `esm_trim_g50_q40` got one
@@ -249,7 +249,7 @@ verdict; the lnL is the explanation.
 | phase | state |
 |---|---|
 | 0 tools + plan | **done** (`reports/phase0_plan.md`) |
-| 1 tree validation | **done** — 57 usable families, 0 parse failures, 0 duplicates (`reports/phase1_trees.md`) |
+| 1 tree validation | **done** — 60 usable families, 0 parse failures, 0 duplicates (`reports/phase1_trees.md`) |
 | 2 skeleton + gating tests | **done** (`reports/phase2_report.md`) |
 | 3 evaluator + labels | **done** — metric layer (`reports/phase3_metrics.md`) + 360 real labels |
 | 4 trimmer wrappers | **done** (trimAl ×2, BMGE, ESM) |

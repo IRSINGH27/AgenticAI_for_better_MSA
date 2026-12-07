@@ -315,7 +315,7 @@ BAliBASE. Its metric layer (`agent_b/scripts/tree_eval.py`):
 thresholds learned from the tree outcomes (better/similar/worse vs the untrimmed
 baseline), signal selected on dev, test families scored once.
 
-- the learned rule selects **`none` on 354/355 cases**
+- the learned rule selects **`none` on 346/355 cases**
 - every trimmer that changes the tree is **significantly worse**:
   `bmge_default` −0.0711 [−0.0944, −0.0491] (Holm p = 3.8e-07),
   `trimal_automated1` −0.0454 (p = 1.0e-06), `trimal_gappyout` −0.0123
@@ -324,7 +324,7 @@ baseline), signal selected on dev, test families scored once.
   1.3–7× the detectable size, so this is a powered negative result
 - held-out test (7 families, 504 rows, scored once): `none` everywhere; BMGE
   −0.0957 [−0.1622, −0.0436], p = 0.016
-- per-case oracle headroom **+0.0310** split recovery
+- per-case oracle headroom **+0.0299** split recovery
 
 Points to challenge: (1) the regime is **ortholog** (identity 0.13-0.82), not the
 BAliBASE/SABRE regime (~0.27-0.31) — the verdict may not transfer; (2) the

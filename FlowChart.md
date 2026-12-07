@@ -524,7 +524,7 @@ flowchart TD
         A4 --> A5["runtime: probe - select - run - accept"]
     end
     subgraph BG["Agent B - trimmer (tree-based, no BAliBASE)"]
-        B1["real trees<br/>Open_Orthobench, 57 families"] --> B2["AliSim - scale - subsample"]
+        B1["real trees<br/>Open_Orthobench, 60 families"] --> B2["AliSim - scale - subsample"]
         B2 --> B3["Agent A aligns the simulated sequences"]
         B3 --> B4["13 candidate trims<br/>none / trimAl x2 / BMGE / ESM grid"]
         B4 --> B5["IQ-TREE 2 per candidate<br/>LG+G -fast -alrt 1000"]
