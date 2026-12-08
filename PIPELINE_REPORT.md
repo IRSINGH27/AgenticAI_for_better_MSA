@@ -28,7 +28,7 @@ flowchart TD
         B2 --> B3["Agent A aligns the simulated sequences"]
         B3 --> B4["13 candidate trims<br/>none / trimAl x2 / BMGE / ESM grid"]
         B4 --> B5["IQ-TREE 2 per candidate<br/>LG+G -fast -alrt 1000"]
-        B5 --> B6["score vs the generating tree<br/>nRF | 1-mantel | composite = 0.8*nRF + 0.2*(1-mantel)"]
+        B5 --> B6["score vs the generating tree<br/>nRF | 1-mantel | composite = 0.8*nRF + 0.2*(1-mantel)/2"]
         B6 --> B7["labels better / similar / worse<br/>the tree decides - the lnL is reported"]
         B7 --> B8["thresholds learned on train families<br/>tau per candidate - nested CV"]
         B8 --> B9["knowledge/sim_trim_policy.json"]
@@ -141,7 +141,7 @@ downgraded to `--auto` · the benchmark harness hid the policy behind
 |---|---|---|---|
 | `nRF` | RF distance / (n−3) | 0 = same topology | composite component (weight **0.8**) |
 | `1 − mantel` | 1 − Pearson r of the two trees' **patristic** distance matrices (inferred branch lengths kept) | 0 = same distances | composite component (weight 0.2) |
-| `composite` | **0.8·nRF + 0.2·(1−mantel)** | **0 = perfect**, bounded ≤ 1 | **decides the labels** |
+| `composite` | **0.8·nRF + 0.2·(1−mantel)/2** | **0 = perfect**, bounded ≤ 1 | **decides the labels** |
 | `split_recovery` | fraction of the reference's splits recovered | 1 = identical | headline outcome metric |
 | `ARI` | chance-corrected bipartition overlap | 1 = identical | reported |
 | `dlnl_site` | lnL(generating topology \| alignment) − lnL(… \| none), per site (`iqtree2 -te`) | > 0 = signal preserved | **reported only** |
@@ -293,9 +293,14 @@ conda run -n seqTools python -m pytest agent_b/tests -q   # 26 checks (Agent B)
    are providing goes to `trainingTrees/<family>/original_tree/<family>.nwk`
    (Phase 1 validation stops and asks if there are fewer than ~10 independent
    families)
-2. **make the "trimming helps" subset predictable** — enrich the features with the
-   ESM per-column importance (already computed per record) and re-test the
-   predictability (currently dev AUC 0.53)
+2. ~~make the "trimming helps" subset predictable~~ — **answered 2026-12-08, the
+   answer is no** (see §8.1): no *tree-free* signal predicts the tree-based
+   outcome (best rule −0.0013 on dev against an oracle of +0.0354), and a
+   threshold recalibrated to actually fire trims 14 % of the rows and still
+   loses (−0.0073 on the held-out test). The ESM per-column importance is
+   still worth adding, but it cannot be the whole answer: **a new MSA has no
+   generating tree, so nothing about it can be labelled at runtime** — the
+   rule's honest answer is `none`.
 3. **a gentler ESM trimmer** — the 9 ESM candidates are degenerate (0–10 % of
    columns, tree barely moves); scoring them on *columns kept* rather than on the
    tree would make them learnable
@@ -307,6 +312,21 @@ conda run -n seqTools python -m pytest agent_b/tests -q   # 26 checks (Agent B)
 6. Agent A leftovers: ref30 test regression (−0.0104; dev shows +0.044) and the
    `mafft --retree 1` action that the runner rejects
 
+### 8.1 Agent B — the trimming question, closed (2026-12-08)
+
+Three experiments, all offline on the existing 60-family tree set:
+
+| experiment | result | consequence |
+|---|---|---|
+| **tree-free proxy validation** (`agent_b/scripts/proxy_eval.py`) | six rules (self-consistency, SH-aLRT support retention, 3-seed stability, fixed-topology lnL under the untrimmed tree, RCV, and a proxy-augmented model) all score ≤ 0 on dev; the per-case oracle is **+0.0354** [+0.0212, +0.0543] | **NO-GO**: trimming is learnable only with tree supervision. A new MSA has no generating tree → the runtime answer is `none` **by design** |
+| **two-arm comparison** (Agent A's alignment vs the true simulated MSA, 53 families × 2 replicates) | trimming the *more faithful* alignment is worse (bmge −0.1245 vs −0.0662, worse on 35/53 families) and halves the oracle headroom (+0.0144 vs +0.0288) | the trimmers are the problem, not Agent A's alignment: deleting 66–74 % of the columns of a good alignment removes the informative ones |
+| **reachable threshold** (`train.py --tau-objective tree_gain`, out-of-fold calibrated) | the shipped τ objective is symmetric and pushes τ out of reach (τ 0.12–0.15 vs predictions ±0.06 → 1–2 firings in 234 rows); the recalibrated rule fires on 14 % of the test rows and still loses (Δ rec −0.0073) | the promotion bar is not met → **the conservative policy stays shipped**; the recalibrated variant is kept as evidence (`agent_b/reports/phase6_test_evaluation_tree_gain.md`) |
+
+Side effect: the composite now uses the Mantel statistic's **full signed
+range** (`d = (1 − r)/2` instead of clipping `1 − r` at 1), so an
+anti-correlated distance matrix is no longer indistinguishable from an
+uncorrelated one. On the current families `mantel_r` never goes negative, so
+every number in this report is unchanged.
 
 ---
 
@@ -614,7 +634,7 @@ implemented and tested — see `agent_b/reports/`.
 **Agent B judges decisions on trees, never on BAliBASE:** simulated alignments on
 real trees, then the candidate trimming strategies are scored by the resulting
 tree — `nRF`, the Mantel *statistic* as a distance (`1 - r`, patristic distances
-with the inferred branch lengths), the composite `sqrt(nRF x d_mantel)` (0 = best),
+with the inferred branch lengths), the composite `0.8*nRF + 0.2*(1-mantel)/2` (0 = best),
 ARI, split recovery, and the fixed-topology log-likelihood (`iqtree2 -te`) as the
 **primary** signal, with better/similar/worse labels relative to the `none`
 baseline (both signals must agree; the band is the seed-to-seed noise floor; no
@@ -625,7 +645,7 @@ candidates):** the thresholds are learned from the **tree outcomes**, and the
 **tree-level composite decides** the labels while the log-likelihood is *reported*
 (the two disagree in 71–123 cases per candidate: trimming moved the tree closer in
 exactly those cases where it deleted the best-fitting columns). The composite is a
-**weighted sum** `w·nRF + (1−w)·(1−mantel)` with **w = 0.8** (topology first),
+**weighted sum** `w·nRF + (1−w)·(1−mantel)/2` with **w = 0.8** (topology first),
 hyper-tuned against the tree outcome (AUC 0.9316 vs 0.7468 for the old
 unweighted geometric mean; bounded ≤ 1, max observed 0.963). The rule trims on
 **2 %** of rows (nested CV) and **5 %** on the held-out test (7 families, 504 rows,

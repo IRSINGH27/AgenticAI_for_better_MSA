@@ -141,7 +141,7 @@ result, not noise.
 | split recovery | fraction of the generating tree's splits recovered | 1 = identical tree | headline outcome |
 | nRF | RF distance / (n−3) | 0 = same topology | composite input, weight 0.8 |
 | d_mantel | 1 − Pearson r of the two trees' **patristic** distance matrices | 0 = same distances | composite input, weight 0.2 |
-| **composite** | `0.8·nRF + 0.2·d_mantel` | 0 = perfect, always ≤ 1 | decides better/similar/worse |
+| **composite** | `0.8·nRF + 0.2·d_mantel/2` (d_mantel = 1 − r ∈ [0,2]) | 0 = perfect, always ≤ 1 | decides better/similar/worse |
 | ARI | chance-corrected bipartition overlap | 1 = identical | reported |
 | dlnl/site | lnL(generating tree \| alignment) − lnL(… \| `none`), per site | > 0 = signal preserved | **reported only** |
 | deleted-column lnL | lnL(all cols) − lnL(retained cols) | negative = it deleted well-fitting columns | diagnostic |
@@ -159,6 +159,39 @@ result, not noise.
 AUC but **disagrees with the likelihood verdict in 13 % of cases**, which is
 why the composite keeps a 0.2 distance term. The sum form is bounded ≤ 1 and
 hits 0 only when both components are 0.
+
+### B8. Can it trim without a tree? (the proxy validation)
+
+A new MSA has **no generating tree**, so nothing about it can be labelled at
+runtime. Six tree-free rules were tested on the DEV families (a rule that trims
+nothing scores 0.0; the oracle needs the tree):
+
+| rule | dev Δ split recovery | 95 % CI | AUC |
+|---|---|---|---|
+| max self-consistency / max support retention | −0.0038 / −0.0013 | straddles 0 | — |
+| min seed spread (3 seeds) | −0.0321 | [−0.0659, −0.0005] | — |
+| max fixed-topology lnL under the untrimmed tree | −0.0437 | [−0.0804, −0.0056] | — |
+| shipped model (13 observables) | −0.0182 | [−0.0401, 0.0031] | 0.6039 |
+| proxy-augmented model (+7 proxies) | −0.0092 | [−0.0242, 0.0055] | **0.6883** |
+| **per-case ORACLE** | **+0.0354** | **[+0.0212, +0.0543]** | — |
+
+**Verdict: NO-GO** — no tree-free signal beats "do not trim". Trimming is
+learnable only with tree supervision, so a new MSA gets `none` **by design**.
+
+### B9. Is it the trimmers, or Agent A's alignment?
+
+Same 53 families × 2 replicates, same trees — only the trimmed alignment
+differs:
+
+| candidate | arm 1: Agent A's alignment | arm 2: the true simulated MSA |
+|---|---|---|
+| `bmge_default` | −0.0662 | **−0.1245** |
+| `trimal_automated1` | −0.0482 | **−0.0797** |
+| `trimal_gappyout` | −0.0106 | **−0.0180** |
+| per-case oracle | **+0.0288** | +0.0144 |
+
+Trimming the *more faithful* alignment is worse and **halves the headroom** →
+the trimmers are the problem, not Agent A's alignment.
 
 ---
 
@@ -211,3 +244,13 @@ hits 0 only when both components are 0.
   in 123/360 cases but deletes the best-fitting columns, the harm is stable
   across train/dev/test (−0.0711 Holm p 3.8e-07), and the helpful subset is
   unpredictable (AUC 0.53) → the learned policy answers **none**.
+- **Agent B, second look (2026-12-08)** — three new experiments make that
+  verdict stronger, not weaker: **(a)** no tree-free proxy predicts the
+  tree-based outcome (every rule ≤ 0 on dev, the oracle is +0.0354) → a new
+  MSA *cannot* be trimmed without tree supervision; **(b)** trimming the
+  *more faithful* alignment (the true simulated MSA) is **worse**
+  (bmge −0.1245 vs −0.0662) and halves the oracle headroom → the trimmers are
+  the problem, not Agent A's alignment; **(c)** a recalibrated threshold that
+  *can* fire (out-of-fold calibrated, tree-gain objective) trims 14 % of the
+  rows and still loses (−0.0073 on the held-out test) → the conservative
+  policy stays shipped.

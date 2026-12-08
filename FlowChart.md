@@ -490,10 +490,10 @@ flowchart TD
         B1["observable features<br/>gap profile · conservation · run structure"]
         B2["RAG features<br/>past trim outcomes (own store,<br/>leave-one-family-out)"]
         B3["LLM feature<br/>qwen3.5:4b opinion (keep_alive=0)"]
-        B4["per-candidate outcome models<br/>P(better | features)"]
-        B5{"argmax over candidates<br/>P(better) > threshold?"}
+        B4["per-candidate regressors<br/>predicted Δ split-recovery"]
+        B5{"predicted delta vs learned τ<br/>widest positive margin?"}
         B6["action = none"]
-        B7["action = trimal_gappyout | trimal_automated1<br/>bmge_default | esm_trim"]
+        B7["action = trimal_gappyout | trimal_automated1<br/>bmge_default | esm_trim_g*_q*"]
         B1 --> B4
         B2 --> B4
         B3 --> B4
@@ -504,11 +504,11 @@ flowchart TD
     B7 --> C["trimmed alignment<br/>(column subset only)"]
     C --> D["IQ-TREE 2: LG+G -fast -alrt 1000"]
     D --> E["score vs the generating tree"]
-    E --> E1["nRF · d_mantel (1-r, patristic)<br/>composite = sqrt(nRF·d_mantel)<br/>ARI · split_recovery"]
-    E --> E2["PRIMARY: ΔlnL/site of the generating topology<br/>(iqtree2 -te) vs the none baseline"]
-    E1 --> F["label: better | similar | worse<br/>(both signals must agree;<br/>band = seed noise floor)"]
+    E --> E1["nRF · d_mantel (1-r, patristic)<br/>composite = 0.8 nRF + 0.2 (1-mantel)/2<br/>ARI · split_recovery"]
+    E --> E2["PRIMARY signal: Δ split-recovery vs the none baseline<br/>(lnL/site under the generating topology<br/>is REPORTED only, via iqtree2 -te)"]
+    E1 --> F["label: better | similar | worse<br/>(tree-level composite vs the seed noise band)"]
     E2 --> F
-    F --> G["training labels → agent_b/rag_store<br/>→ per-candidate models → dev threshold"]
+    F --> G["training labels → agent_b/rag_store<br/>→ per-candidate regressors → τ per candidate"]
     G -.-> B4
     N["note: Agent B never reads BAliBASE,<br/>Agent A's policy file or Agent A's RAG"] -.-> B
 ```
@@ -528,7 +528,7 @@ flowchart TD
         B2 --> B3["Agent A aligns the simulated sequences"]
         B3 --> B4["13 candidate trims<br/>none / trimAl x2 / BMGE / ESM grid"]
         B4 --> B5["IQ-TREE 2 per candidate<br/>LG+G -fast -alrt 1000"]
-        B5 --> B6["score vs the generating tree<br/>nRF | 1-mantel | composite = 0.8*nRF + 0.2*(1-mantel)"]
+        B5 --> B6["score vs the generating tree<br/>nRF | 1-mantel | composite = 0.8*nRF + 0.2*(1-mantel)/2"]
         B6 --> B7["labels better / similar / worse<br/>the tree decides - the lnL is reported"]
         B7 --> B8["thresholds learned on train families<br/>tau per candidate - nested CV"]
         B8 --> B9["knowledge/sim_trim_policy.json"]

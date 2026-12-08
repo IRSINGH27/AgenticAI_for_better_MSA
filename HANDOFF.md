@@ -346,6 +346,7 @@ User FASTA File
 | 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
 | 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
 | 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 60 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
+| 7 | **the trimming question, closed (2026-12-08)** — tree-free proxy validation, the two-arm comparison (Agent A's alignment vs the true simulated MSA), a threshold that can actually fire (out-of-fold calibrated `tree_gain` objective), and the Mantel statistic's full signed range | **done** — verdict **NO-GO**: no tree-free signal beats "do not trim" (best −0.0013 on dev vs an oracle of +0.0354); trimming the *more faithful* alignment is worse (bmge −0.1245 vs −0.0662) and halves the headroom; the recalibrated rule trims 14 % of the test rows and still loses (−0.0073) → the conservative policy stays shipped (`agent_b/reports/proxy_validation.md`, `phase6_test_evaluation_tree_gain.md`) |
 
 - **Final result (Agent B, 57 Open_Orthobench families, 360 records, 13 candidates)**:
   the thresholds are learned from the **tree outcomes**; the **tree-level composite
@@ -520,6 +521,8 @@ Sprint leftovers:
 - [ ] Run batch builder on all 30,007 Pfam families
 - [ ] Test warm start effectiveness as KB grows
 - [ ] Test pipeline on novel protein families
+- [ ] Give Agent B trees for the real families (the trimming rule can only be
+      learned from tree supervision — a new MSA alone is not labelable)
 
 ### Medium Priority
 - [ ] Add web dashboard (Flask/Streamlit)

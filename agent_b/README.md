@@ -82,7 +82,7 @@ conda run -n seqTools python -m pytest agent_b/tests -q         # the gating tes
 |---|---|---|
 | `nRF` | Robinson–Foulds distance / (n−3) | 0 = same topology |
 | `d_mantel` | 1 − r, r = Pearson correlation of the two trees' **patristic** distance matrices (inferred branch lengths kept) | 0 = same distances |
-| `composite` | **w·nRF + (1−w)·d_mantel**, w = **0.8** on nRF (topology first) | **0 = perfect (best)**, bounded ≤ 1 |
+| `composite` | **w·nRF + (1−w)·d_mantel/2**, w = **0.8** on nRF (topology first) | **0 = perfect (best)**, bounded ≤ 1 |
 | `composite_strict` | max(nRF, d_mantel) | 0 only if **both** are 0 |
 | `ARI` | chance-corrected bipartition overlap | 1 = identical |
 | `split_recovery` | fraction of the reference's splits recovered | 1 = identical |
@@ -175,11 +175,17 @@ d_lnl       = lnL_per_site(trimmed) - lnL_per_site(none)         REPORTED only
 ```
 
 A regressor per candidate predicts that delta from the observable features, and a
-**threshold τ per candidate is learned on the train families**: the threshold that
-best separates "the tree got worse" from "the tree is fine or better", with a cost
-for trimming when the tree actually got worse, and ties broken by the **realised
-tree gain** of the trimmed subset. The driving signal (composite / recovery) is
-selected on **dev**; the **test** families are scored once.
+**threshold τ per candidate is learned on the train families**. Two objectives are
+available (`train.py --tau-objective`):
+
+| objective | what it scores | why |
+|---|---|---|
+| `decision` (original) | `+1` correct trim, `+1` correct **skip**, `−2` wrong trim; tie-break by the realised tree gain | scores a correct skip as highly as a correct trim, so τ drifts into the *unreachable* tail of the prediction distribution (measured: τ 0.12–0.15 against predictions of ±0.06 → the trimmers could fire on 1–2 rows in 234) |
+| `tree_gain` | `J(τ) = mean realised Δrecovery of the rows it would trim − λ · P(the trim made the tree worse)`, λ selected on **dev** | asks the question we actually care about — *does trimming this alignment make the tree better?* — and keeps τ inside the prediction distribution |
+
+The driving signal (composite / recovery) is selected on **dev**; the **test**
+families are scored once. A threshold supported by fewer than
+`--tau-min-fired` rows is not considered a rule.
 
 **The tree-level composite decides the labels**; the log-likelihood is reported
 but no longer moves the verdict — the two metrics genuinely disagree in 71–123
@@ -193,9 +199,27 @@ mean scored 0.7468; pure nRF would be 0.9480 but drops the lnL-verdict
 agreement to 86.6 %, which is why 20 % stays on the distance statistic). The lnL
 agreement is flat (91.7–92.2 % for every w) — a **sanity check**, not a
 selector, because the Mantel permutation test is invalid for trees.
+`--store` adds a second RAG store to the sweep, so the scorer can be tuned on
+two arms at once.
 
 At runtime the policy picks the candidate whose *predicted* tree delta clears its
 learned threshold by the widest margin — otherwise the answer is `none`.
+
+### The two arms (and why the answer is usually `none`)
+
+`label_dataset.py --no-agent-a` labels the **true simulated MSA** instead of
+Agent A's alignment of it; the two stores are kept apart with
+`AGENTB_RAG_DIR` (`agent_b/rag_store` vs `agent_b/rag_store_sim`) and
+`relabel.py --input agent_a|sim` picks the matching alignment. Comparing the
+arms separates "trimming hurts" from "Agent A's alignment is what hurts".
+
+**A new MSA has no generating tree, so nothing about it can be labelled at
+runtime.** That is why the rule abstains: the honest runtime answer is `none`.
+`agent_b/scripts/proxy_eval.py` asks whether any **tree-free** signal (self
+consistency with the untrimmed topology, SH-aLRT support retention, seed
+stability, the fixed-topology log-likelihood under the untrimmed tree) predicts
+the tree-based outcome well enough to act on — see
+`agent_b/reports/proxy_validation.md`.
 
 ### Statistics
 
@@ -220,6 +244,15 @@ outcomes** (better/similar/worse vs the untrimmed baseline).
 **The learned rule** trims on **2 % of rows** (nested CV) and **5 % on the
 held-out test** — i.e. it is conservative, because trimming's *average* effect is
 negative even though it helps in a minority of cases.
+
+**Three more experiments (2026-12-08) close the question** — full detail in
+`agent_b/reports/proxy_validation.md` and [BENCHMARK_STATS.md §9b](../BENCHMARK_STATS.md):
+
+| experiment | result |
+|---|---|
+| **tree-free proxy validation** — can anything predict the trim outcome without a generating tree? | **NO**: every rule ≤ 0 on dev (best −0.0013), the per-case oracle is **+0.0354** [+0.0212, +0.0543]; the proxy-augmented model raises the AUC 0.604 → 0.688 but not enough. A new MSA has no generating tree, so nothing about it can be labelled → `none` **by design** |
+| **two arms** — Agent A's alignment vs the true simulated MSA (53 families × 2 replicates) | trimming the *more faithful* alignment is **worse** (bmge −0.1245 vs −0.0662, worse on 35/53 families) and halves the oracle headroom (+0.0144 vs +0.0288) → the trimmers are the problem, not Agent A's alignment |
+| **reachable threshold** — `train.py --tau-objective tree_gain` (out-of-fold calibrated) | the shipped τ objective is symmetric and pushes τ out of reach (τ 0.12–0.15 vs predictions ±0.06); the recalibrated rule trims 14 % of the test rows and still loses (−0.0073) → the conservative policy **stays shipped** (`agent_b/policies/sim_trim_policy_2026-12-07_conservative.json`) |
 
 | candidate | Δ split recovery (family-level) | 95 % CI (cluster bootstrap) | Wilcoxon p | p (Holm) | labels (better/similar/worse) | deleted-column lnL |
 |---|---|---|---|---|---|---|

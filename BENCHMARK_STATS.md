@@ -554,7 +554,7 @@ thresholds from train, signal chosen on dev, labels after freeze.
 
 ## 8. Composite weight sweep (full 22 rows)
 
-Source: `composite_tuning.md`. `composite = w·nRF + (1-w)·(1-mantel)` (sum) or
+Source: `composite_tuning.md`. `composite = w·nRF + (1-w)·(1-mantel)/2` (sum) or
 weighted geometric (geo). Adopted: **w = 0.80, sum** (AUC 0.9316).
 
 | form | w | AUC vs tree outcome | lnL-verdict agreement | max composite | bounded |
@@ -665,6 +665,94 @@ Regenerate: `conda run -n seqTools python agent_b/scripts/verify_tools.py`.
 
 ---
 
+## 9b. Tree-free proxy validation + the two-arm comparison (2026-12-08)
+
+Three questions, one experiment set. All numbers come from
+`agent_b/reports/proxy_validation.md` (machine-readable copy:
+`agent_b/results/proxy_validation.json`).
+
+### 9b.1 Can anything predict the trim outcome WITHOUT a generating tree?
+
+**NO-GO.** A new MSA has no generating tree, so nothing about it can be
+labelled at runtime — which is why the shipped rule abstains. Six rules were
+tested, each judged by the realised Δ split-recovery it achieves on the DEV
+families (family-clustered bootstrap CI; a rule that trims nothing scores 0.0):
+
+| rule | dev Δ recovery | 95 % CI | AUC vs label |
+|---|---|---|---|
+| `max_self_consistency` (trimmed tree vs the untrimmed topology) | −0.0038 | [−0.0142, 0.0081] | — |
+| `max_support_retention` (SH-aLRT-weighted split overlap) | −0.0013 | [−0.0135, 0.0124] | — |
+| `min_seed_spread` (3-seed topology reproducibility) | −0.0321 | [−0.0659, −0.0005] | — |
+| `max_lnl_under_baseline` (fixed-topology lnL under the untrimmed tree) | −0.0437 | [−0.0804, −0.0056] | — |
+| `min_rcv_delta` (relative composition variability) | −0.0126 | [−0.0299, 0.0064] | — |
+| shipped model, 13 observables | −0.0182 | [−0.0401, 0.0031] | 0.6039 |
+| **proxy-augmented model** (13 observables + 7 proxies) | −0.0092 | [−0.0242, 0.0055] | **0.6883** |
+| **per-case ORACLE** (needs the generating tree) | **+0.0354** | **[+0.0212, +0.0543]** | — |
+
+Every tree-free rule is negative or indistinguishable from zero on dev, while
+the oracle is clearly positive → **trimming is learnable only with tree
+supervision**. The proxies do carry *some* signal (the proxy-augmented model
+beats the shipped model's AUC, 0.688 vs 0.604) but not enough to make a trim
+pay for itself. The pre-registered bar (dev Δ recovery > 0 with the CI not
+entirely < 0, **and** AUC ≥ 0.70 or ≥ 50 % of the oracle headroom) is **not**
+met → the runtime keeps answering `none`.
+
+### 9b.2 Does trimming hurt, or does Agent A's alignment hurt?
+
+Two arms, same 53 families × 2 replicates (106 records), same trees, same
+candidates — only the alignment that gets trimmed differs:
+
+| candidate | arm 1: Agent A's alignment | arm 2: the true simulated MSA |
+|---|---|---|
+| `bmge_default` | −0.0662 | **−0.1245** |
+| `trimal_automated1` | −0.0482 | **−0.0797** |
+| `trimal_gappyout` | −0.0106 | **−0.0180** |
+| per-case oracle | **+0.0288** | +0.0144 |
+
+Trimming the *more faithful* alignment is **worse** (arm 2 is worse on 35/53
+families for BMGE, 34/53 for `-automated1`) and it **halves the oracle
+headroom** (+0.0288 → +0.0144). The gap between the arms (−0.058 for BMGE) is
+twice the entire headroom. So Agent A's alignment is not the problem — **the
+trimmers are**: deleting 66–74 % of the columns of a good alignment removes
+the informative ones, and the more faithful the alignment, the more it costs.
+
+### 9b.3 A threshold that can actually fire (and why it is not shipped)
+
+The shipped τ objective (`+1` correct trim, `+1` correct **skip**, `−2` wrong
+trim) is symmetric, so it scores abstaining as highly as trimming and pushes
+τ into the unreachable tail of the prediction distribution (measured: τ 0.12–0.15
+against predictions of ±0.06 → 1–2 firings in 234 rows). A `tree_gain`
+objective (`J(τ) = mean realised Δ recovery of the fired rows − λ·P(harmful
+trim)`, λ chosen on dev) with **out-of-fold** threshold calibration was
+implemented (`train.py --tau-objective tree_gain`, `--tau-lam`):
+
+| policy | dev Δ recovery | nested-CV (train families) | held-out test (7 families) |
+|---|---|---|---|
+| shipped (`decision` objective) | — | 2.1 % trim rate, −0.0153 [−0.0228, −0.0057] | 24/504 rows (5 %), Δ rec **−0.0087** |
+| `tree_gain` (OOF-calibrated) | −0.0075 | 36 % trim rate, −0.0071 [−0.0114, −0.0026] | 72/504 rows (14 %), Δ rec **−0.0073** |
+
+The recalibrated rule fires much more often and still **loses** tree gain →
+the pre-registered promotion bar (dev Δ recovery > 0, trim rate ≤ 20 %, τ
+reachable) is **not** met → **the conservative policy stays shipped**
+(`agent_b/policies/sim_trim_policy_2026-12-07_conservative.json` is its
+snapshot); the recalibrated variant is kept as evidence in
+`agent_b/reports/phase6_test_evaluation_tree_gain.md`.
+
+### 9b.4 The Mantel statistic now uses its full range
+
+`mantel_r` is signed ([−1, +1]), so the distance `1 − r` spans [0, 2]. The
+composite used to clip it to 1, which made an **anti-correlated** distance
+matrix (r = −1) indistinguishable from an uncorrelated one (r = 0). It is now
+used as the modulus over its full interval: `d = (1 − r)/2` → r = +1 → 0,
+r = 0 → 0.5, r = −1 → 1.0 (worst). On the current 60 families `mantel_r`
+never goes negative (0.186 … 0.997), so the labels and every number above are
+unchanged — the fix matters for other data, and it is pinned by a test
+(`agent_b/tests/test_metrics.py`).
+
+---
+
+---
+
 ## 10. Planned statistics
 
 Planned in `benchmark/PLAN.md` / `benchmark/README.md` (2026-11-27). Status as of
@@ -713,7 +801,11 @@ were reconciled to phase6_report values on 2026-12-03.
 | `benchmark/results/leaderboard.csv` | 3 rows | **stale — superseded by report.txt** |
 | `benchmark/results/run_logs/` | 1 000+ files | per-run step logs |
 | `agent_b/rag_store/trim_observations.jsonl` | 360 records | §6 tree metrics + labels |
+| `agent_b/rag_store_sim/trim_observations.jsonl` | 106 records | §9b.2 the "ideal alignment" arm (local, git-ignored) |
 | `agent_b/reports/phase6_*.md` | — | §6–§7 authoritative Agent B tables |
+| `agent_b/reports/proxy_validation.md` | — | §9b.1 the tree-free proxy verdict (NO-GO) |
+| `agent_b/reports/phase6_test_evaluation_tree_gain.md` | — | §9b.3 the recalibrated rule on the held-out test |
+| `agent_b/scripts/proxy_features.py`, `proxy_eval.py` | — | the tree-free proxies and their evaluation |
 | `report.txt` | 152 lines | §4–§5 leaderboard + glossary, plus §FAILED RUNS (16), §DIVERSITY counts, §CORRELATION, §OPTUNA BEST PARAMS |
 
 ---

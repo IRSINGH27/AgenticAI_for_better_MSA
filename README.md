@@ -55,7 +55,7 @@ at 7.7 s/case vs the previous LLM loop's 204 s/case.
 Learns from real trees (Open_Orthobench, 60 families, 6 replicates, 13 candidate
 trims). **Three metrics**: `nRF` (topology distance), `1 − mantel` (distance
 statistic over patristic matrices), and the **weighted composite**
-`0.8·nRF + 0.2·(1−mantel)` — bounded ≤ 1, 0 only when both are 0. The weight
+`0.8·nRF + 0.2·(1−mantel)/2` — bounded ≤ 1, 0 only when both are 0. The weight
 is hyper-tuned (AUC vs the tree outcome **0.9316**; the old unweighted geometric
 mean scored 0.7468). The **tree-level composite decides** the labels; the
 log-likelihood is reported (they disagree in 71–123 cases per candidate).
@@ -94,7 +94,7 @@ is slower and worse. SABRE (SABMark v1.65-derived) is **test-only**.
 | report | content |
 |---|---|
 | **[SLIDE_STATS.md](SLIDE_STATS.md)** | **slide-ready stats for both agents** — separate tables per agent, train/dev/test rows, column glossary, the two verdicts |
-| **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)** | **every benchmark statistic in one file** — held-out test, overfitting audit, full leaderboard, Agent B tables, composite sweep, not-run items, raw-artifact index |
+| **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)** | **every benchmark statistic in one file** — held-out test, overfitting audit, full leaderboard, Agent B tables, composite sweep, tree-free proxy validation + the two-arm trimming comparison, not-run items, raw-artifact index |
 | [PIPELINE_REPORT.md](PIPELINE_REPORT.md) | the full pipeline, both agents, narrative + methods, the metric reference, the environment, open items |
 | [agent_b/reports/](agent_b/reports/) | per-phase: tools & flags, skeleton, metric design, synthetic dry run, ESM trimmer, tree validation, phase-6 results, composite tuning |
 | [report.txt](report.txt) | the benchmark leaderboard (source for BENCHMARK_STATS §4) |
@@ -300,6 +300,7 @@ AI/
 | Doc | What it covers |
 |-----|----------------|
 | **[SLIDE_STATS.md](SLIDE_STATS.md)** | **Slide-ready stats** — separate tables for Agent A and Agent B, train/dev/test splits, every column explained, verdict bullets |
+| **[SLIDE_DIAGRAMS.md](SLIDE_DIAGRAMS.md)** | **Slide-ready mermaid diagrams** — the pipeline (Agent A, 4 policy modes), the learning loop (both agents), and the trimmer at runtime (Agent B) |
 | **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)** | **All benchmark statistics in one place** — held-out test, 5-fold CV, full leaderboard columns, SABRE cross-check, Agent B inferential tables, composite sweep, tree validation, not-run items, resolved contradictions, raw-artifact index |
 | [FlowChart.md](FlowChart.md) | **How the AI works end-to-end** — 8 Mermaid diagrams: big picture, loop, decision engine (rules → LLM → overrides), tools, ESM, knowledge/RAG, batch build, reporting |
 | [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | Good vs bad scoring: gap fraction, Shannon conservation, Hill q0/q1/q2, thresholds |
@@ -432,7 +433,7 @@ strategy is scored by what happens to the *inferred tree*:
 |---|---|---|
 | `nRF` | RF distance / (n−3) | 0 = same topology |
 | `d_mantel` | 1 − r, r = Pearson correlation of the two trees' patristic distance matrices (branch lengths as inferred) | 0 = same distances |
-| `composite` | **sqrt(nRF × d_mantel)** | **0 = perfect (best)** |
+| `composite` | **0.8·nRF + 0.2·d_mantel/2** (d_mantel = 1 − r ∈ [0,2], so the full signed Mantel range is used) | **0 = perfect (best)** |
 | `ARI` | chance-corrected bipartition overlap | 1 = identical |
 | `split_recovery` | fraction of the reference's splits recovered | 1 = identical |
 | `dlnl_site` | lnL(generating topology \| alignment) per site vs the `none` baseline (`iqtree2 -te`) | **positive = signal preserved (primary)** |
