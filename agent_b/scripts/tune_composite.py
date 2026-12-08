@@ -128,9 +128,24 @@ def main() -> int:
     ap.add_argument("--eps", type=float, default=0.005,
                     help="pick the smallest weight within eps of the best AUC")
     ap.add_argument("--out", default=str(config.REPORTS_DIR / "composite_tuning.md"))
+    ap.add_argument("--store", default="",
+                    help="extra RAG store(s) to tune on, comma separated "
+                         "(e.g. the 'ideal alignment' arm); the default store "
+                         "is always included")
     args = ap.parse_args()
 
     records = rag.load_observations()
+    for extra in [x.strip() for x in args.store.split(",") if x.strip()]:
+        extra_path = pathlib.Path(extra) / "trim_observations.jsonl"
+        if extra_path.exists():
+            extra_recs = []
+            for line in extra_path.read_text().splitlines():
+                if line.strip():
+                    extra_recs.append(json.loads(line))
+            print(f"  + {len(extra_recs)} records from {extra_path}")
+            records = records + extra_recs
+        else:
+            print(f"  (no store at {extra_path})")
     rows = collect(records)
     if not rows:
         print("no records — run the labels stage first")

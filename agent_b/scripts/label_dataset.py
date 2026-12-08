@@ -107,11 +107,31 @@ def build_records(family: str, replicate: int, scaled_newick: str,
         scores[cand] = sc
     labels = tree_eval.label_candidates(scores, epsilon=epsilon, floor=floor)
     f = feat_mod.alignment_features(input_aln)
+    # Top-level outcome for the RAG block: which action would have maximised
+    # the TREE gain here, and how big that gain was.  `rag.rag_features` reads
+    # exactly these two fields; without them the RAG block is degenerate
+    # (gain always 0.0, trim rate always 1.0).
+    best_action, best_gain = "none", 0.0
+    base_rec = scores["none"].get("split_recovery")
+    if base_rec is not None:
+        for cand, sc in scores.items():
+            if cand == "none":
+                continue
+            sr = sc.get("split_recovery")
+            if sr is None:
+                continue
+            d_rec = sr - base_rec
+            if d_rec > best_gain:
+                best_gain, best_action = d_rec, cand
+    if best_gain <= 0.0:
+        best_action, best_gain = "none", 0.0
     rec = {
         "family": family,
         "replicate": replicate,
         "split": "train",              # split assignment is done by the trainer
         "features": {k: v for k, v in f.items() if isinstance(v, (int, float))},
+        "action": best_action,
+        "gain": round(best_gain, 6),
         "noise_floor": floor,
         "results": [{"action": c, **{k: v for k, v in scores[c].items()},
                      **labels[c]} for c in CANDIDATES],

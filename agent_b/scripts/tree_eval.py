@@ -45,26 +45,38 @@ LOG_LIK_RE = re.compile(
 # ----------------------------------------------------------------- inference
 
 def iqtree_command(alignment_path: str, prefix: str, seed: int,
-                   threads: int = 8, model: str = IQTREE_MODEL) -> list:
+                   threads: int = 8, model: str = IQTREE_MODEL,
+                   alrt: int = 1000) -> list:
     """The one inference command used for every action.
 
     `-fast` (fast tree search: MP + BIONJ starting trees, NNI) cannot be
     combined with ultrafast bootstrap in IQ-TREE 2.4, so supports come from
     SH-aLRT only — the scores below are topology/distance based anyway.
+
+    `alrt=0` skips the SH-aLRT analysis: the topology and the branch lengths
+    are the same, only the support labels are missing.  Use it when the
+    support values are not needed (seed-stability trees, noise floors) — it
+    is several times faster.
     """
-    return ["iqtree2", "-s", alignment_path, "-m", model, "-fast",
-            "-alrt", "1000", "-T", str(threads), "-seed", str(seed),
-            "-pre", prefix]
+    cmd = ["iqtree2", "-s", alignment_path, "-m", model, "-fast"]
+    if alrt:
+        cmd += ["-alrt", str(alrt)]
+    cmd += ["-T", str(threads), "-seed", str(seed), "-pre", prefix]
+    return cmd
 
 
 def infer_tree(alignment_text: str, seed: int = config.SEED, threads: int = 8,
-               workdir: str | None = None) -> str:
-    """Run IQ-TREE on an alignment; return the newick tree ("" on failure)."""
+               workdir: str | None = None, alrt: int = 1000) -> str:
+    """Run IQ-TREE on an alignment; return the newick tree ("" on failure).
+
+    `alrt=0` skips the SH-aLRT support analysis (same topology, no support
+    labels) — several times faster when the supports are not needed.
+    """
     tmp = tempfile.mkdtemp(prefix="iqtree_", dir=workdir)
     src = pathlib.Path(tmp) / "aln.phy"
     src.write_text(alignment_text)
     prefix = str(pathlib.Path(tmp) / "run")
-    cmd = iqtree_command(str(src), prefix, seed, threads)
+    cmd = iqtree_command(str(src), prefix, seed, threads, alrt=alrt)
     env.run_tool(cmd, timeout=1800)
     tree_file = pathlib.Path(prefix + ".treefile")
     if not tree_file.exists():
@@ -253,7 +265,11 @@ def mantel_r(ref_newick: str, test_newick: str) -> float:
 
 
 def mantel_distance(ref_newick: str, test_newick: str) -> float:
-    """1 - r: a distance-like version of the Mantel statistic (0 = identical)."""
+    """1 - r: the raw Mantel distance (0 = identical), range [0, 2].
+
+    r is signed, so 1 - r spans [0, 2]; `composite_score` maps it onto
+    [0, 1] by dividing by 2 (r = -1 -> 1.0 = worst).
+    """
     r = mantel_r(ref_newick, test_newick)
     if abs(r - 1.0) < 1e-6:          # identical distance structure
         return 0.0
@@ -265,6 +281,17 @@ def mantel_distance(ref_newick: str, test_newick: str) -> float:
 # The composite is a WEIGHTED sum: topology (nRF) carries most of the value,
 # the distance statistic (1 - mantel) the rest.  Both components live in
 # [0, 1] and the weights sum to 1, so the composite can never exceed 1.
+#
+# The Mantel statistic is SIGNED: r in [-1, +1], so the raw distance
+# 1 - r lives in [0, 2].  It is used as the MODULUS over that full interval:
+#
+#     d = (1 - r) / 2        r = +1 -> 0.0 (identical)
+#                            r =  0 -> 0.5 (no correlation)
+#                            r = -1 -> 1.0 (anti-correlated)
+#
+# Nothing is clamped away: an anti-correlated distance matrix is now the
+# WORST possible value instead of being indistinguishable from "no
+# correlation" (the old 1 - r was clipped to 1 and lost that distinction).
 COMPOSITE_WEIGHT = 0.8        # weight on nRF (topology first)
 COMPOSITE_FORM = "sum"        # "sum" (weighted arithmetic) | "geo" (weighted geometric)
 
@@ -273,11 +300,14 @@ def composite_score(nrf: float, d_mantel: float, w: float = None,
                     form: str = None) -> float:
     """Weighted composite of the two tree distances.
 
-        composite = w * nRF + (1 - w) * (1 - mantel)      (form="sum")
-        composite = nRF**w * (1 - mantel)**(1 - w)          (form="geo")
+        composite = w * nRF + (1 - w) * (1 - mantel) / 2     (form="sum")
+        composite = nRF**w * ((1 - mantel) / 2)**(1 - w)     (form="geo")
 
-    * both components are clamped to [0, 1] -> the result stays in [0, 1] and
-      cannot overshoot 1 (an anti-correlated distance matrix clamps to 1)
+    * `d_mantel` is the raw 1 - mantel_r in [0, 2]; it is mapped onto [0, 1]
+      by dividing by 2, which keeps the whole signed range of the Mantel
+      statistic (r = -1 is now distinguishable from r = 0)
+    * both components are therefore in [0, 1] by construction -> the result
+      stays in [0, 1] and cannot overshoot 1
     * the weighted SUM is 0 only when both components are 0, so "0 = perfect"
       still holds (the weighted geometric mean has the same property)
     * the weight is hyper-tuned (agent_b/scripts/tune_composite.py) and stored in
@@ -286,7 +316,7 @@ def composite_score(nrf: float, d_mantel: float, w: float = None,
     w = COMPOSITE_WEIGHT if w is None else float(w)
     form = COMPOSITE_FORM if form is None else form
     n = min(1.0, max(0.0, float(nrf)))
-    d = min(1.0, max(0.0, float(d_mantel)))
+    d = min(1.0, max(0.0, float(d_mantel) / 2.0))
     if form == "geo":
         val = (n ** w) * (d ** (1 - w)) if n > 0 and d > 0 else 0.0
     else:
@@ -320,7 +350,7 @@ def noise_floor(alignment_text: str, ref_newick: str, seeds=(1, 2, 3),
     """
     scores, recov = [], []
     for s in seeds:
-        t = infer_tree(alignment_text, seed=s, threads=threads)
+        t = infer_tree(alignment_text, seed=s, threads=threads, alrt=0)
         if not t:
             continue
         comp = score_trees(ref_newick, t)

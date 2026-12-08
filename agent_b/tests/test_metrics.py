@@ -49,23 +49,30 @@ def test_branch_length_change_is_visible_in_mantel():
 
 
 def test_composite_is_the_weighted_sum_and_stays_bounded():
-    """composite = w*nRF + (1-w)*(1-mantel); it can never exceed 1."""
+    """composite = w*nRF + (1-w)*(1-mantel)/2; it can never exceed 1.
+
+    The Mantel statistic is signed (r in [-1, +1]), so the raw distance 1 - r
+    spans [0, 2] and is used as the modulus over that interval: r = +1 -> 0,
+    r = 0 -> 0.5, r = -1 -> 1.0 (worst).  Nothing is clamped away.
+    """
     w = tree_eval.COMPOSITE_WEIGHT
     nrf, d = 0.4, 0.6
-    expected = w * nrf + (1 - w) * d
+    expected = w * nrf + (1 - w) * (d / 2.0)
     assert abs(tree_eval.composite_score(nrf, d) - expected) < 1e-9
     # 0 only when BOTH components are 0
     assert tree_eval.composite_score(0.0, 0.0) == 0.0
     assert tree_eval.composite_score(0.0, 0.5) > 0.0
     assert tree_eval.composite_score(0.5, 0.0) > 0.0
-    # bounded for every combination
+    # bounded for every combination (including the raw distance's upper end)
     for a in (0.0, 0.25, 0.5, 0.75, 1.0):
-        for b in (0.0, 0.25, 0.5, 0.75, 1.0):
+        for b in (0.0, 0.25, 0.5, 0.75, 1.0, 2.0):
             v = tree_eval.composite_score(a, b)
             assert 0.0 <= v <= 1.0, (a, b, v)
-    # an anti-correlated distance matrix clamps to 1 (it must not overshoot)
-    assert tree_eval.composite_score(1.0, 2.0) <= 1.0
-    print(f"  ✓ composite = {w}*nRF + {1-w:.1f}*(1-mantel), bounded in [0,1]")
+    # an anti-correlated distance matrix (r = -1 -> d = 2) is the WORST value
+    # and must stay distinguishable from "no correlation" (r = 0 -> d = 1)
+    assert tree_eval.composite_score(1.0, 2.0) == 1.0
+    assert tree_eval.composite_score(1.0, 1.0) < 1.0
+    print(f"  ✓ composite = {w}*nRF + {1-w:.1f}*(1-mantel)/2, bounded in [0,1]")
 
 
 def test_tree_level_composite_decides_and_lnl_is_only_reported():

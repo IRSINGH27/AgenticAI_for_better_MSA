@@ -1,14 +1,35 @@
 """Tool resolution for Agent B: binaries live in the seqTools conda env."""
 import os
 import shutil
+import sys
 import subprocess
 
 from . import config
 
 
+def _direct_path(cmd) -> str | None:
+    """Absolute path of the binary when we ALREADY run inside the tool env.
+
+    `conda run -n seqTools <cmd>` re-activates the environment for every
+    single call (~1-2 s of CPU each).  When this script is executed by the
+    tool env's own interpreter, the binary is right there: calling it
+    directly is the same binary in the same environment, without the
+    activation overhead (it matters: the proxy validation makes thousands of
+    tool calls).
+    """
+    exe = str(cmd[0])
+    prefix = sys.prefix                      # the env this interpreter lives in
+    if not prefix.endswith(os.sep + "envs" + os.sep + config.TOOL_ENV):
+        return None
+    path = os.path.join(prefix, "bin", exe)
+    return path if os.path.exists(path) else None
+
+
 def run_tool(cmd, timeout: float = 600, env_extra: dict | None = None):
     """Run a binary from the tool env (seqTools) and return the result."""
-    full = ["conda", "run", "-n", config.TOOL_ENV] + list(cmd)
+    direct = _direct_path(cmd)
+    full = ([direct] + list(cmd[1:])) if direct else \
+        (["conda", "run", "-n", config.TOOL_ENV] + list(cmd))
     env = dict(os.environ)
     if env_extra:
         env.update(env_extra)

@@ -30,10 +30,13 @@ from agent_b.scripts.tree_eval import composite_score, noise_floor  # noqa: E402
 
 
 def _one_record(args):
-    rec, weight, form, epsilon, threads = args
+    rec, weight, form, epsilon, threads, source = args
     fam, rep = rec.get("family"), rec.get("replicate")
+    # which alignment was trimmed: Agent A's own alignment (the production
+    # case) or the TRUE simulated MSA (the "ideal alignment" arm)
+    prefix = "agentA" if source == "agent_a" else "sim"
     aln_path = (config.AGENT_B_DIR.parent / "trainingTrees" / fam / "generated_msa" /
-                f"agentA_{rep}.afa")
+                f"{prefix}_{rep}.afa")
     ref_path = (config.AGENT_B_DIR.parent / "trainingTrees" / fam /
                 "generated_tree" / "reference.nwk")
     if not aln_path.exists() or not ref_path.exists():
@@ -94,6 +97,25 @@ def relabel(rec, floor, weight, form, epsilon):
     out["noise_floor"] = floor
     out["relabelled"] = datetime.now().isoformat(timespec="seconds")
     out["composite"] = {"weight": weight, "form": form}
+    # Backfill the top-level RAG outcome (which action maximised the TREE
+    # gain here, and by how much) so `rag.rag_features` sees real numbers.
+    # d_recovery is split-recovery based and independent of the composite.
+    base_sr = base.get("split_recovery")
+    best_action, best_gain = "none", 0.0
+    if base_sr is not None:
+        for sc in new_results:
+            if sc["action"] == "none":
+                continue
+            sr = sc.get("split_recovery")
+            if sr is None:
+                continue
+            d_rec = sr - base_sr
+            if d_rec > best_gain:
+                best_gain, best_action = d_rec, sc["action"]
+    if best_gain <= 0.0:
+        best_action, best_gain = "none", 0.0
+    out["action"] = best_action
+    out["gain"] = round(best_gain, 6)
     return out
 
 
@@ -101,6 +123,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weight", type=float, default=0.8)
+    ap.add_argument("--input", default="agent_a", choices=["agent_a", "sim"],
+                    help="which alignment the trims were applied to: Agent A's "
+                         "alignment (production case) or the true simulated MSA")
     ap.add_argument("--form", default="sum", choices=["sum", "geo"])
     ap.add_argument("--epsilon", type=float, default=0.002)
     ap.add_argument("--threads", type=int, default=2)
@@ -114,7 +139,7 @@ def main() -> int:
     print(f"records: {len(records)} | weight {args.weight} form {args.form}")
 
     t0 = time.time()
-    jobs = [(r, args.weight, args.form, args.epsilon, args.threads)
+    jobs = [(r, args.weight, args.form, args.epsilon, args.threads, args.input)
             for r in records]
     out_records = []
     with cf.ProcessPoolExecutor(max_workers=args.workers) as ex:

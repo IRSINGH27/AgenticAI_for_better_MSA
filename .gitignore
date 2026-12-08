@@ -102,3 +102,6 @@ agent_b/rag_store/*.jsonl
 agent_b/data/
 trainingTrees/*/original_seqs/*
 agent_b/rag_store/*.joblib
+# the "ideal alignment" arm (regenerable) and the run logs + feature cache
+agent_b/rag_store_sim/
+agent_b/results/

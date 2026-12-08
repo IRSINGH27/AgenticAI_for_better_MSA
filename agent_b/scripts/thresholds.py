@@ -122,48 +122,122 @@ def predict_delta(models, action, features, signal, use_rag=False):
         return 0.0
 
 
-def learn_thresholds(rows, models, signal, actions, cost=2.0):
+def learn_thresholds(rows, models, signal, actions, cost=2.0,
+                     objective="decision", lam=0.0, min_fired=0,
+                     oof_preds=None):
     """Learn one threshold per candidate on the given rows.
 
-    The threshold is searched over the observed predicted deltas; the objective
-    is the decision quality:
+    objective="decision" (the original, kept for reproducibility):
         +1 for a correct "trim"   (the tree actually improved)
         +1 for a correct "skip"   (the tree did not get worse)
         -cost for a wrong "trim"  (the tree got worse -> the expensive error)
+        Ties are broken by the REALISED tree gain of the fired subset (the
+        mean delta-recovery of the cases that would be trimmed), i.e. the
+        threshold is judged by what the resulting trees actually look like.
 
-    Ties are broken by the REALISED tree gain of the fired subset (the mean
-    delta-recovery of the cases that would be trimmed), i.e. the threshold is
-    judged by what the resulting trees actually look like.
+    objective="tree_gain":
+        J(tau) = mean realised <signal> of the rows it would trim
+                 - lam * P(the trim made the tree worse)
+        The threshold is judged ONLY by the tree gain it buys, with lam
+        pricing a harmful trim; skipping is free (the baseline scores 0).
+        The symmetric "decision" objective scores a correct skip as highly as
+        a correct trim, which pushes tau into the unreachable tail of the
+        prediction distribution (measured: tau 0.12-0.15 against predictions
+        of +-0.06 -> the trimmers could never fire).  This objective asks the
+        question we actually care about: does trimming this alignment make
+        the tree better?
+
+    `min_fired` skips thresholds that would fire on fewer rows (a threshold
+    supported by a single case is not a rule).
+
+    `oof_preds` maps (family, replicate, action) to an OUT-OF-FOLD prediction.
+    Thresholds MUST be calibrated on out-of-fold predictions: the model that
+    produced the in-sample predictions has seen those rows, so a threshold
+    fitted on them fires almost everywhere (measured: 100 % of the dev rows,
+    d_recovery -0.0102).
     """
+    import bisect
     taus = {}
     for action in actions:
         subset = [r for r in rows if r["action"] == action]
         if not subset:
             taus[action] = None
             continue
-        preds = [(r, predict_delta(models, action, r["features"], signal))
-                 for r in subset]
+        preds = []
+        for r in subset:
+            if oof_preds is not None:
+                key = (r.get("family"), r.get("replicate"), action)
+                p = oof_preds.get(key)
+                if p is None:
+                    p = predict_delta(models, action, r["features"], signal)
+            else:
+                p = predict_delta(models, action, r["features"], signal)
+            preds.append((r, p))
         observed = sorted({round(p, 6) for _r, p in preds})
         # the signal direction matters: for a DISTANCE (lower is better) the
         # trim fires when the predicted delta falls BELOW the threshold
         lower_better = LOWER_IS_BETTER.get(signal, False)
+        # The fired rows are always a contiguous block of the rows sorted by
+        # their prediction (a suffix for "higher is better", a prefix for
+        # "lower is better"), so the threshold search uses prefix sums
+        # instead of rescanning every row for every candidate threshold.
+        order = sorted(range(len(preds)), key=lambda i: preds[i][1])
+        raw = [preds[i][1] for i in order]
+        n = len(order)
+        # the signal's direction decides what "the tree got worse" means:
+        # for d_recovery (higher is better) a negative delta is bad, for
+        # d_composite (a distance, lower is better) a positive delta is bad
+        sgn = -1.0 if lower_better else 1.0
+        p_gain = [0.0] * (n + 1)
+        p_neg = [0] * (n + 1)
+        p_better = [0] * (n + 1)
+        p_worse = [0] * (n + 1)
+        for i, idx in enumerate(order):
+            r = preds[idx][0]
+            g = float(r.get(signal) or 0.0)
+            p_gain[i + 1] = p_gain[i] + g
+            p_neg[i + 1] = p_neg[i] + (1 if sgn * g < 0 else 0)
+            p_better[i + 1] = p_better[i] + (1 if r.get("label") == "better" else 0)
+            p_worse[i + 1] = p_worse[i] + (1 if r.get("label") == "worse" else 0)
         best_tau, best_key = None, None
         for tau in observed:
-            q = 0.0
-            fired = []
-            for r, p in preds:
-                trim = (p < tau) if lower_better else (p > tau)
-                if trim and r["label"] == "better":
-                    q += 1.0
-                elif trim and r["label"] == "worse":
-                    q -= cost
-                elif not trim and r["label"] != "worse":
-                    q += 1.0
-                if trim:
-                    fired.append(r)
-            # tie-break: the realised tree gain of the trimmed subset
-            gain = (statistics.mean([f.get("d_recovery") or 0.0 for f in fired])
-                    if fired else -9.9)
+            if lower_better:
+                # fires when the prediction is BELOW tau -> the first rows
+                end = bisect.bisect_left(raw, tau)
+                start = 0
+            else:
+                # fires when the prediction is ABOVE tau -> the last rows
+                start = bisect.bisect_right(raw, tau)
+                end = n
+            n_fired = end - start
+            g_sum = p_gain[end] - p_gain[start]
+            n_neg = p_neg[end] - p_neg[start]
+            n_better = p_better[end] - p_better[start]
+            n_worse = p_worse[end] - p_worse[start]
+            if objective == "tree_gain":
+                if n_fired and n_fired < min_fired:
+                    # a threshold supported by too few rows is not a rule
+                    continue
+                # the signal's direction decides what "gain" means: for
+                # d_recovery (higher is better) the gain is the signal
+                # itself, for d_composite (a distance, lower is better) it is
+                # its negation
+                mean_gain = (sgn * g_sum / n_fired) if n_fired else 0.0
+                p_worse_rate = (n_neg / n_fired) if n_fired else 0.0
+                # the empty subset means "do not trim": it scores 0 (the
+                # baseline) and is always allowed, so the rule only fires when
+                # some subset of the rows actually gains something
+                q = mean_gain - lam * p_worse_rate
+                gain = mean_gain
+            else:
+                q = float(n_better) - cost * n_worse
+                # the skipped rows count as correct skips unless their label
+                # is "worse"
+                n_skipped = n - n_fired
+                n_skipped_worse = (p_worse[n] - n_worse)
+                q += n_skipped - n_skipped_worse
+                # tie-break: the realised tree gain of the trimmed subset
+                gain = (g_sum / n_fired) if n_fired else -9.9
             key = (round(q, 6), round(gain, 6))
             if best_key is None or key > best_key:
                 best_key, best_tau = key, tau

@@ -18,6 +18,11 @@ from . import config
 
 STORE_FILE = "trim_observations.jsonl"
 
+# The store is read for EVERY feature query (the RAG features are computed
+# per row and per candidate, tens of thousands of times in one training
+# run), so it is cached in memory and re-read only when the file changes.
+_STORE_CACHE = {"mtime": None, "records": None}
+
 
 def store_path() -> pathlib.Path:
     return config.RAG_DIR / STORE_FILE
@@ -46,6 +51,12 @@ def load_observations() -> list:
     p = store_path()
     if not p.exists():
         return []
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        mtime = None
+    if _STORE_CACHE["records"] is not None and _STORE_CACHE["mtime"] == mtime:
+        return _STORE_CACHE["records"]
     out = []
     for line in p.read_text().splitlines():
         if not line.strip():
@@ -54,6 +65,8 @@ def load_observations() -> list:
             out.append(json.loads(line))
         except json.JSONDecodeError:
             continue
+    _STORE_CACHE["mtime"] = mtime
+    _STORE_CACHE["records"] = out
     return out
 
 

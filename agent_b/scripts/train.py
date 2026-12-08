@@ -139,7 +139,43 @@ def tune_threshold(rows, models, actions, use_rag: bool = True) -> float:
     return best_t
 
 
-def nested_cv_estimate(trows, signal, actions, use_rag=False, folds=5, seed=42):
+def oof_predictions(trows, signal, actions, use_rag=False, folds=5, seed=42):
+    """Out-of-FOLD predictions for every train row (5 folds over families).
+
+    A threshold fitted on in-sample predictions is fitted on a model that has
+    already seen the row, so it fires everywhere; the threshold has to be
+    calibrated on predictions the model has NOT seen.  For every fold the
+    models are re-fitted on the other families and used to predict the
+    held-out ones.
+    """
+    import random
+    from agent_b.scripts import thresholds as th
+    families = sorted({r["family"] for r in trows if r.get("split") == "train"})
+    if len(families) < 4:
+        return {}
+    rng = random.Random(seed)
+    shuffled = families[:]
+    rng.shuffle(shuffled)
+    buckets = [shuffled[i::folds] for i in range(folds)]
+    out = {}
+    for k in range(folds):
+        held = set(buckets[k])
+        fit_rows = [r for r in trows
+                    if r.get("split") == "train" and r["family"] not in held]
+        held_rows = [r for r in trows
+                     if r.get("split") == "train" and r["family"] in held]
+        if not fit_rows or not held_rows:
+            continue
+        models = th.fit_regressors(fit_rows, signal, actions, use_rag=use_rag)
+        for r in held_rows:
+            p = th.predict_delta(models, r["action"], r["features"], signal)
+            if p is not None:
+                out[(r["family"], r.get("replicate"), r["action"])] = p
+    return out
+
+
+def nested_cv_estimate(trows, signal, actions, use_rag=False, folds=5, seed=42,
+                       objective="decision", lam=0.0, min_fired=0):
     """Nested CV over TRAIN families: models AND thresholds are re-fitted per
     fold, so the estimate of the whole procedure is not optimistic."""
     import random
@@ -165,7 +201,10 @@ def nested_cv_estimate(trows, signal, actions, use_rag=False, folds=5, seed=42):
         if not fit_rows or not held_rows:
             continue
         models = th.fit_regressors(fit_rows, signal, actions, use_rag=use_rag)
-        taus = th.learn_thresholds(fit_rows, models, signal, actions)
+        oof = oof_predictions(fit_rows, signal, actions, use_rag=use_rag)
+        taus = th.learn_thresholds(fit_rows, models, signal, actions,
+                                   objective=objective, lam=lam,
+                                   min_fired=min_fired, oof_preds=oof)
         for r in held_rows:
             action, _m = th.select(models, taus, r["features"], signal, actions,
                                    use_rag=use_rag)
@@ -215,6 +254,18 @@ def main() -> int:
                     help="train without the RAG features (ablation)")
     ap.add_argument("--min-rows", type=int, default=5,
                     help="minimum labelled rows before a candidate gets a model")
+    ap.add_argument("--tau-objective", default="decision",
+                    choices=["decision", "tree_gain"],
+                    help="how the per-candidate threshold is scored: "
+                         "'decision' (the original symmetric objective) or "
+                         "'tree_gain' (the realised tree gain minus lam * "
+                         "P(harmful trim))")
+    ap.add_argument("--tau-lam", default="0.0",
+                    help="comma list of lambda values to select on DEV "
+                         "(only used with --tau-objective tree_gain)")
+    ap.add_argument("--tau-min-fired", type=int, default=3,
+                    help="a threshold must be supported by at least this many "
+                         "rows to be considered (tree_gain objective)")
     args = ap.parse_args()
 
     records = rag.load_observations()
@@ -242,27 +293,39 @@ def main() -> int:
     dev_t = [r for r in trows if r["split"] == "dev"]
     actions = sorted({r["action"] for r in trows if r["action"] != "none"})
 
+    lams = [float(x) for x in str(args.tau_lam).split(",") if str(x).strip()]
+    if not lams:
+        lams = [0.0]
     best = None
     for signal in th.SIGNALS:
         models_sig = th.fit_regressors(train_t, signal, actions, use_rag=use_rag)
-        taus_sig = th.learn_thresholds(train_t, models_sig, signal, actions)
-        ev, _per = th.evaluate_selection(dev_t, models_sig, taus_sig, signal,
-                                         actions, use_rag=use_rag)
-        # dev quality: the tree delta the selection actually achieves
-        sel_rows = [r for r in dev_t
-                    if th.select(models_sig, taus_sig, r["features"], signal,
-                                 actions, use_rag=use_rag)[0] != "none"]
-        gains = [r["d_recovery"] for r in sel_rows if r.get("d_recovery") is not None]
-        dev_gain = statistics.mean(gains) if gains else 0.0
-        print(f"  signal {signal:12s} trimmed {ev['n_trimmed']}/{ev['n_rows']} "
-              f"({ev['trim_rate']:.0%}) | dev Δrecovery {dev_gain:+.4f}")
-        if best is None or dev_gain > best[1]:
-            best = (signal, dev_gain, models_sig, taus_sig, ev)
+        oof = oof_predictions(train_t, signal, actions, use_rag=use_rag)
+        print(f"  signal {signal:12s} out-of-fold predictions: {len(oof)}")
+        for lam in lams:
+            taus_sig = th.learn_thresholds(train_t, models_sig, signal, actions,
+                                            objective=args.tau_objective, lam=lam,
+                                            min_fired=args.tau_min_fired,
+                                            oof_preds=oof)
+            ev, _per = th.evaluate_selection(dev_t, models_sig, taus_sig, signal,
+                                             actions, use_rag=use_rag)
+            # dev quality: the tree delta the selection actually achieves
+            sel_rows = [r for r in dev_t
+                        if th.select(models_sig, taus_sig, r["features"], signal,
+                                     actions, use_rag=use_rag)[0] != "none"]
+            gains = [r["d_recovery"] for r in sel_rows
+                     if r.get("d_recovery") is not None]
+            dev_gain = statistics.mean(gains) if gains else 0.0
+            print(f"  signal {signal:12s} lam {lam:<4} trimmed "
+                  f"{ev['n_trimmed']}/{ev['n_rows']} ({ev['trim_rate']:.0%}) | "
+                  f"dev Δrecovery {dev_gain:+.4f}")
+            if best is None or dev_gain > best[1]:
+                best = (signal, dev_gain, models_sig, taus_sig, ev, lam)
     if best is None:
         print("no signal could be evaluated — need more labels")
         return 1
-    signal, dev_gain, models_sig, taus_sig, ev = best
-    print(f"  selected signal: {signal} (dev Δrecovery {dev_gain:+.4f})")
+    signal, dev_gain, models_sig, taus_sig, ev, lam = best
+    print(f"  selected signal: {signal} (dev Δrecovery {dev_gain:+.4f}, "
+          f"objective {args.tau_objective}, lam {lam})")
     fitted = [a for a, m in models_sig.items() if m is not None]
     skipped = [a for a, m in models_sig.items() if m is None]
     if skipped:
@@ -270,7 +333,9 @@ def main() -> int:
 
     # nested CV over TRAIN families: the whole procedure (model + threshold)
     # is re-fitted per fold, so the estimate is not optimistic
-    cv = nested_cv_estimate(trows, signal, actions, use_rag=use_rag)
+    cv = nested_cv_estimate(trows, signal, actions, use_rag=use_rag,
+                            objective=args.tau_objective, lam=lam,
+                            min_fired=args.tau_min_fired)
     ci = (f"[{cv['ci_lo']:+.4f}, {cv['ci_hi']:+.4f}]"
           if cv.get("ci_lo") is not None else "[no trims selected]")
     print(f"  nested-CV (train families): trim rate {cv['trim_rate']:.0%}, "
@@ -295,6 +360,9 @@ def main() -> int:
                   "candidates_with_models": fitted},
         "threshold_rule": {"signal": signal, "taus": taus_sig,
                            "candidates": actions,
+                           "objective": args.tau_objective,
+                           "lam": lam,
+                           "min_fired": args.tau_min_fired,
                            "description": "trim candidate c only when its "
                                           "PREDICTED tree delta clears the "
                                           "learned threshold tau_c; thresholds "
