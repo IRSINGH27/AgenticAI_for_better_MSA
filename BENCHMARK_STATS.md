@@ -753,6 +753,76 @@ unchanged — the fix matters for other data, and it is pinned by a test
 
 ---
 
+## 9c. Pfam test set — the full pipeline on 100 real families (2026-12-08)
+
+**What was run:** 100 random Pfam families with ≥40 sequences (23,737 of the
+30,007 qualify), each deduplicated by sequence (`seqkit rmdup -s -P`; an
+independent scan of 60 families over 2.06 M sequences found **0** exact
+duplicates) and sampled to ≤50 sequences (`seqkit sample2 -n 50`), then through
+the **whole chain**: probe → metrics → **llama3 decides** (`--policy bali`: the
+learned policy and the RAG context injected) → align → ESM-2 conservation
+analysis → Agent B's trim decision → IQ-TREE tree. Source artefact:
+`reports/pfam_testset_report.md`; examples: `reports/pfam_examples/`.
+
+### 9c.1 Outcome — the whole chain ran on 100/100 families
+
+| | |
+|---|---|
+| families | **100** (random, ≥40 sequences, ≤50 after sampling) |
+| completed | **100 / 100** (100 %) — alignment, MSA, tree, `decision.json` for every one |
+| trees | 100 × IQ-TREE 2 (`LG+G -fast -alrt 1000`), 50 taxa each, SH-aLRT support on 47 internal nodes |
+| wall time (median / family) | 656 s — dominated by the LLM, see 9c.3 |
+| the LLM's final word | **7** families (the learned-policy fallback closed the loop in **93**) |
+| Agent B | **0 trimmed, 100 kept as is** — the tree-supervised rule abstains on every family without a tree |
+| ESM-2 vs the alignment's conservation | mean r = **0.004** (the ESM disagrees with the alignment on real families) |
+
+Final alignments: gap fraction mean **0.3679** (median 0.3543), identity mean
+**0.3518**, alignment length mean 268 columns (median 191, max 1453),
+SP 0.3488, CS 0.0544, conservation 0.2016. **86 of 100 families end above the
+0.15 gap line** — the regime the LLM reacts to.
+
+### 9c.2 The policy does NOT transfer from BAliBASE to Pfam
+
+Same 100 cases, the pipeline's alignment vs the `mafft --auto` probe:
+
+| | pipeline (LLM + learned policy) | `mafft --auto` baseline |
+|---|---|---|
+| gap fraction (mean) | 0.3679 | **0.3209** |
+| identity (mean) | 0.3518 | **0.3554** |
+| alignment length (mean) | 268 | **233** |
+
+**The pipeline is WORSE on 74 / 100 families, identical on 22, better on 4**
+(mean Δ gap **+0.0470**). The cause is visible in the decision log: the LLM
+echoes the rule *"gap_fraction > 0.15 → switch tools"* and asks for **MUSCLE in
+84 / 100 families**, and on these short-peptide families MUSCLE's alignment has
+a **higher** gap fraction than MAFFT's. The learned policy was fitted on
+BAliBASE (identity ~0.27-0.31, long sequences, reference SP/TC available); on
+Pfam families with a median length of 114 aa and no reference at all, the
+rule it generalises to ("the gap is too high, use a different aligner") is the
+wrong reflex.
+
+### 9c.3 The hardware limit that shaped the run
+
+llama3 (8B, Q4_0) does not fit the T600's 4 GB VRAM → ollama splits it
+50/50 CPU/GPU, and the prefill of the real ~3.6k-token prompt costs **60-75 s**
+on the CPU half. Under contention (2 families in parallel) the **second** call
+exceeded even a 300 s timeout → the pipeline fell back to the learned policy
+("selection already executed") and closed the loop. Mean 1.7 LLM timeouts per
+family; **93/100 families ended with the learned policy's decision**, 84 of
+them carrying the LLM's first instruction ("switch to MUSCLE").
+
+Measured facts behind the design decisions:
+- 4 workers → 3 of the first 4 families **timed out** (the prefills contend) →
+  2 workers is the right setting on this box;
+- `--esm-analysis` on the CPU: 0.65 s/sequence → ~33 s per 50-sequence family
+  (the GPU has no room for the 2.6 GB ESM-2 model next to llama3);
+- the ESM-2 model is reloaded per family (a subprocess per family) → ~25 s of
+  the 656 s median.
+
+---
+
+---
+
 ## 10. Planned statistics
 
 Planned in `benchmark/PLAN.md` / `benchmark/README.md` (2026-11-27). Status as of

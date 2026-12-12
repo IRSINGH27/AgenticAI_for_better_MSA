@@ -193,6 +193,32 @@ differs:
 Trimming the *more faithful* alignment is worse and **halves the headroom** →
 the trimmers are the problem, not Agent A's alignment.
 
+### B10. The full pipeline on 100 real Pfam families
+
+100 random Pfam families (≥40 sequences), deduplicated with `seqkit rmdup`,
+sampled to ≤50, then run end-to-end: **llama3 decides** (`--policy bali`) →
+align → ESM-2 analysis → Agent B → IQ-TREE tree.
+
+| | |
+|---|---|
+| completed | **100 / 100** — alignment, tree and `decision.json` for every family |
+| trees | 100 × IQ-TREE 2, 50 taxa each, SH-aLRT support on 47 internal nodes |
+| median wall time | 656 s per family (the LLM's prefill dominates) |
+| final alignments | gap **0.3679**, identity **0.3518**, 268 columns, SP 0.3488 |
+| Agent B | **0 trimmed / 100 kept** — no tree, no evidence, so it abstains |
+| the LLM's final word | 7 families (the fallback closed the loop in 93) |
+
+**The policy does not transfer from BAliBASE to Pfam:**
+
+| | pipeline (LLM + policy) | `mafft --auto` |
+|---|---|---|
+| gap fraction | 0.3679 | **0.3209** |
+| identity | 0.3518 | **0.3554** |
+
+Worse on **74/100** families (mean Δ gap **+0.047**): the LLM echoes *"gap >
+0.15 → switch tools"* and asks for MUSCLE in 84/100 families, and on these
+short-peptide families MUSCLE's alignment has a *higher* gap fraction.
+
 ---
 
 ## Glossary — every statistics column

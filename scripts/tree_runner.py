@@ -10,6 +10,10 @@ IQTREE_MODEL = "LG+G"
 
 def infer_tree_to(alignment_text, out_nwk, seed=42, threads=8,
                   model=IQTREE_MODEL):
+    # MSA_TREE_THREADS caps IQ-TREE: with several families in parallel the
+    # default of 8 threads each starves the LLM's CPU half (llama3 is 50/50
+    # CPU/GPU here), which makes its call hit the timeout.
+    threads = int(os.environ.get("MSA_TREE_THREADS", threads))
     """Infer a phylogenetic tree with IQ-TREE 2 and write Newick to out_nwk.
 
     Returns True on success, False on failure (never raises for tool errors).

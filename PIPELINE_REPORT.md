@@ -312,6 +312,34 @@ conda run -n seqTools python -m pytest agent_b/tests -q   # 26 checks (Agent B)
 6. Agent A leftovers: ref30 test regression (−0.0104; dev shows +0.044) and the
    `mafft --retree 1` action that the runner rejects
 
+### 8.0 The full pipeline on 100 real Pfam families (2026-12-08)
+
+100 random Pfam families (≥40 sequences → deduplicated with `seqkit rmdup` →
+sampled to ≤50) were run through the **whole chain**: probe → metrics →
+**llama3 decides** (`--policy bali`: the learned policy + the RAG context
+injected) → align → ESM-2 conservation analysis → Agent B's trim decision →
+IQ-TREE tree. **100/100 completed** — an alignment, a tree and a
+`decision.json` for every family (`reports/pfam_testset_report.md`).
+
+Three findings:
+
+1. **The learned policy does not transfer from BAliBASE to Pfam.** The
+   pipeline's alignments have a **higher** gap fraction than the `mafft --auto`
+   probe (0.3679 vs 0.3209; worse on **74/100** families, mean Δ gap **+0.047**).
+   The log shows why: the LLM echoes the rule *"gap_fraction > 0.15 → switch
+   tools"* and asks for **MUSCLE in 84/100 families**, and on these
+   short-peptide families (median length 114 aa) MUSCLE's alignment has a
+   *higher* gap fraction than MAFFT's. The policy was fitted where a reference
+   SP/TC existed; the rule it generalises to is the wrong reflex here.
+2. **Agent B abstains on every family** (0 trimmed / 100 kept) — with no
+   generating tree there is no evidence for trimming, exactly as the
+   tree-supervised analysis predicted (§8.1).
+3. **The LLM's prefill is the wall.** llama3 does not fit the T600's 4 GB
+   VRAM → ollama splits it 50/50 CPU/GPU → the ~3.6k-token prompt costs
+   60-75 s on the CPU half. Under contention the second call times out → the
+   learned policy closes the loop (93/100 families); 4 workers made it worse
+   (3 of the first 4 families timed out), 2 workers is right for this box.
+
 ### 8.1 Agent B — the trimming question, closed (2026-12-08)
 
 Three experiments, all offline on the existing 60-family tree set:

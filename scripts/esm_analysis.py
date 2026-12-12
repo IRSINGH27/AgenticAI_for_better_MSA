@@ -1,7 +1,16 @@
 import math
 from typing import Dict, List, Optional, Tuple
 
+import os
+
 import torch
+
+# The ESM-2 forward pass is CPU-heavy; if it grabs every core, the LLM's
+# CPU half (llama3 is 50/50 CPU/GPU here) stalls and its call times out.
+# MSA_ESM_THREADS caps it (unset = torch's own default).
+_ESM_THREADS = os.environ.get("MSA_ESM_THREADS")
+if _ESM_THREADS:
+    torch.set_num_threads(int(_ESM_THREADS))
 
 from protein_embeddings import compute_residue_probabilities
 from extended_metrics import parse_sequences, compute_hill_numbers_per_column

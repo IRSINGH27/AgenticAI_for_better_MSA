@@ -1,0 +1,13 @@
+{
+  "action": "none",
+  "reason": "learned threshold rule (d_recovery): none (margin +0.0000; predicted deltas {'bmge_default': -0.21496, 'esm_trim_g30_q10': 0.0, 'esm_trim_g30_q25': 0.0, 'esm_trim_g30_q40': 0.0, 'esm_trim_g50_q10': -0.0, 'esm_trim_g50_q25': 0.0, 'esm_trim_g50_q40': -4e-05, 'esm_trim_g70_q10': -0.0, 'esm_trim_g70_q25': 0.0, 'esm_trim_g70_q40': 0.0, 'trimal_automated1': -0.25269, 'trimal_gappyout': -0.0735})",
+  "trim_error": null,
+  "tree_ok": true,
+  "trimmed_tree_ok": true,
+  "files": {
+    "alignment": "alignment.afa",
+    "trimmed": "trimmed.afa",
+    "tree": "tree.nwk",
+    "trimmed_tree": "trimmed_tree.nwk"
+  }
+}

@@ -98,6 +98,7 @@ is slower and worse. SABRE (SABMark v1.65-derived) is **test-only**.
 | [PIPELINE_REPORT.md](PIPELINE_REPORT.md) | the full pipeline, both agents, narrative + methods, the metric reference, the environment, open items |
 | [agent_b/reports/](agent_b/reports/) | per-phase: tools & flags, skeleton, metric design, synthetic dry run, ESM trimmer, tree validation, phase-6 results, composite tuning |
 | [report.txt](report.txt) | the benchmark leaderboard (source for BENCHMARK_STATS §4) |
+| [reports/pfam_testset_report.md](reports/pfam_testset_report.md) | the full pipeline on 100 real Pfam families — LLM + learned policy, ESM-2, Agent B, trees |
 | [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | reviewer brief: invariants, likely flaws, open questions |
 | [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief and implementation status |
 
