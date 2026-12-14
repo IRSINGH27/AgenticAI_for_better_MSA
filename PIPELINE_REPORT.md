@@ -141,6 +141,7 @@ downgraded to `--auto` · the benchmark harness hid the policy behind
 |---|---|---|---|
 | `nRF` | RF distance / (n−3) | 0 = same topology | composite component (weight **0.8**) |
 | `1 − mantel` | 1 − Pearson r of the two trees' **patristic** distance matrices (inferred branch lengths kept) | 0 = same distances | composite component (weight 0.2) |
+| `gap_fraction` | the share of cells that are gaps | lower = fewer gaps | **NOT a quality criterion** — on 310 BAliBASE cases the lowest-gap alignment is the best one in 3 % of cases and choosing by the gap costs **0.152 SP** (§8.1) |
 | `composite` | **0.8·nRF + 0.2·(1−mantel)/2** | **0 = perfect**, bounded ≤ 1 | **decides the labels** |
 | `split_recovery` | fraction of the reference's splits recovered | 1 = identical | headline outcome metric |
 | `ARI` | chance-corrected bipartition overlap | 1 = identical | reported |

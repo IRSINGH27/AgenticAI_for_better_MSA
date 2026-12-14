@@ -1,0 +1,116 @@
+# The agent's map of this repository.
+#
+# Read this first, then read ONE workspace (workspaces/NN_layer/README.md) —
+# never explore the tree.  The workspaces are the contract: if one and the code
+# disagree, the code is wrong.
+#
+# Generated blocks (marked <!-- BEGIN GENERATED: ... -->) are owned by
+# scripts/gen_workspace_rules.py; never hand-edit inside them.
+
+version: 1
+name: msa-agent
+description: >-
+  An agentic MSA pipeline: Agent A chooses the aligner from what it learned on
+  BAliBASE, Agent B decides whether to trim the alignment from what it learned
+  on real phylogenetic trees. Both record their outcomes and the next run
+  reads them back.
+
+layers:
+  - id: 01_context
+    path: workspaces/01_context/README.md
+    purpose: the problem, the two agents, the division of labour, the data regimes
+  - id: 02_data
+    path: workspaces/02_data/README.md
+    purpose: every input — Pfam, BAliBASE, Open_Orthobench, the tree folder, the test sets
+  - id: 03_knowledge
+    path: workspaces/03_knowledge/README.md
+    purpose: what the system has learned — the knowledge bases, the stores, the statistics
+  - id: 04_models
+    path: workspaces/04_models/README.md
+    purpose: the fitted artefacts — the policy, the outcome models, how they are loaded
+  - id: 05_runtime
+    path: workspaces/05_runtime/README.md
+    purpose: the pipeline loop, the decision engine, and what BAliBASE taught us
+  - id: 06_tools
+    path: workspaces/06_tools/README.md
+    purpose: the external binaries and the 4 GB GPU memory policy
+  - id: 07_training
+    path: workspaces/07_training/README.md
+    purpose: the offline learning pipelines
+  - id: 08_evaluation
+    path: workspaces/08_evaluation/README.md
+    purpose: the benchmarks, the tests, the reports, the rules of evidence
+  - id: 09_ops
+    path: workspaces/09_ops/README.md
+    purpose: running things — the batch builders, the environments, the budgets
+  - id: 10_slides
+    path: workspaces/10_slides/README.md
+    purpose: the slide material and the three headlines
+
+# a task -> the workspace that answers it (and the section inside it)
+tasks:
+  decide_the_aligner:
+    workspace: 05_runtime
+    section: "What BAliBASE taught us"
+  why_this_action:
+    workspace: 05_runtime
+    section: "The four policy modes"
+  where_did_the_numbers_come_from:
+    workspace: 08_evaluation
+    section: "The reports (tracked)"
+  which_tool_for_this_family:
+    workspace: 06_tools
+    section: "the external binaries"
+  what_is_the_tree_supervision:
+    workspace: 07_training
+    section: "Agent B — the trimmer from real trees"
+  what_can_be_learned_without_a_tree:
+    workspace: 07_training
+    section: "The measurement that decides what is learnable"
+  what_data_is_available:
+    workspace: 02_data
+    section: "the inputs"
+  what_has_been_learned_so_far:
+    workspace: 03_knowledge
+    section: "Agent A's knowledge base"
+  how_long_does_a_run_take:
+    workspace: 09_ops
+    section: "The long runs and their budgets"
+  what_to_put_on_a_slide:
+    workspace: 10_slides
+    section: "The three headlines"
+
+entry_points:
+  pipeline: python run_pipeline.py <fasta> --out-dir out/
+  test_set: python scripts/make_pfam_testset.py --n 100 --sample 50
+  run_test_set: python scripts/run_pfam_testset.py --workers 2 --timeout 1200
+  report_test_set: python scripts/report_pfam_testset.py --baseline
+  agent_b_workflow: python agent_b/scripts/run_workflow.py --all
+  kb_batch: ./build.sh --resume
+  learn_agent_a: python benchmark/learn_policy.py --dataset bali3
+  learn_agent_b: python agent_b/scripts/train.py
+  proxy_validation: python agent_b/scripts/proxy_eval.py --baseline
+  regenerate_workspaces: python scripts/gen_workspace_rules.py
+  tests_agent_a: python scripts/test_pipeline.py
+  tests_agent_b: python -m pytest agent_b/tests -q
+
+# the artefacts the runtime reads (the "models" layer)
+artefacts:
+  agent_a_policy: knowledge/bali_policy.json
+  agent_b_policy: knowledge/sim_trim_policy.json
+  agent_b_models: agent_b/rag_store/outcome_models.joblib
+  agent_a_knowledge: knowledge/experiments.jsonl.gz
+  agent_b_store: agent_b/rag_store/trim_observations.jsonl
+
+conventions:
+  packages: scripts/ (Agent A), agent_b/scripts/ (Agent B), benchmark/ (the harness)
+  policy_env_overrides: MSA_BALI_POLICY, AGENTB_POLICY, AGENTB_RAG_DIR
+  tool_env: seqTools
+  esm_device: MSA_ESM_DEVICE (cpu on a 4 GB GPU)
+  thread_caps: MSA_ESM_THREADS, MSA_TREE_THREADS
+  ignore_rules: >-
+    the corpora, the knowledge bases, the stores, the models and the run
+    artefacts are local; only the policies, the reports and the manifests are tracked
+  docs: >-
+    PIPELINE_REPORT.md (narrative), BENCHMARK_STATS.md (every number),
+    SLIDE_STATS.md + SLIDE_DIAGRAMS.md (slides), HANDOFF.md (the state)

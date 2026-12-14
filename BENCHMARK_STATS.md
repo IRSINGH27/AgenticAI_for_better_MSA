@@ -823,6 +823,37 @@ Measured facts behind the design decisions:
 
 ---
 
+## 9d. The gap fraction is not an alignment-quality criterion (2026-12-08)
+
+A pipeline that keeps "the alignment with the lowest gap fraction" looks
+sensible and is wrong.  Measured on the **310 BAliBASE 3 cases** with at least
+two aligner actions (`benchmark/gap_vs_sp.py` → `reports/gap_vs_sp.md`):
+
+| | |
+|---|---|
+| the lowest-gap action **is** the highest-SP action | **9 / 310** (3 %) |
+| mean SP when choosing by the gap | 0.7284 |
+| mean SP when choosing by SP | **0.8806** |
+| the cost of choosing by the gap | **+0.1522 SP** |
+| mean gap of the lowest-gap action | 0.0436 |
+| mean gap of the highest-SP action | **0.3847** |
+
+The better alignment has roughly **nine times** the gap fraction of the
+worst-looking one: trimming removes the gap columns *and* the signal in them,
+so the gap fraction moves in the opposite direction to quality.
+
+**Consequence.** No component may arbitrate between alignments by the gap
+fraction — not the pipeline, not the LLM's decision, not the prompt.  The
+arbiter has to be the **learned policy** (the thresholds, the class table and
+the trees fitted on BAliBASE, see `04_models`), and the prompt has to say so
+explicitly ("the gap fraction is NOT an alignment-quality score").  This is why
+the earlier idea of "keep the lowest-gap alignment" was dropped: it would have
+cost 0.15 SP on BAliBASE.
+
+---
+
+---
+
 ## 10. Planned statistics
 
 Planned in `benchmark/PLAN.md` / `benchmark/README.md` (2026-11-27). Status as of

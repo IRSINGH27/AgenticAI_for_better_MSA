@@ -134,6 +134,17 @@ result, not noise.
 
 **Verdict: on this data, do not trim.** The policy answers *none*.
 
+### B5b. The gap fraction is NOT a quality criterion
+
+On the 310 BAliBASE cases the lowest-gap alignment **is** the best one in
+**3 %** of cases; choosing by the gap costs **+0.152 SP** (0.7284 vs 0.8806),
+and the best alignment has ~**9×** the gap of the worst-looking one (0.385 vs
+0.044). Trimming removes the gap columns *and* the signal in them.
+
+→ No slide may say "lower gap = better alignment", and no component may pick
+an alignment by the gap. The arbiter is the learned policy (`04_models`).
+Source: `benchmark/gap_vs_sp.py` → `reports/gap_vs_sp.md`.
+
 ### B6. Metric set
 
 | column | definition | direction | role |

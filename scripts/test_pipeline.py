@@ -1,3 +1,4 @@
+import pathlib
 import subprocess
 import sys
 import shutil
@@ -1580,6 +1581,97 @@ MKVLA-G
     print("✓ out-dir outputs work\n")
 
 
+
+def test_workspace_loader():
+    print("=== Testing the workspace loader ===")
+    from workspace import load_section, load_generated, load_workspace
+
+    index = pathlib.Path(__file__).resolve().parent.parent / "workspaces"
+    assert (index / "index.yaml").exists(), "workspaces/index.yaml is missing"
+    for layer in ("01_context", "05_runtime", "08_evaluation", "10_slides"):
+        path = index / layer / "README.md"
+        assert path.exists(), f"workspace {layer} is missing"
+        text = path.read_text()
+        assert len(text) > 200, f"workspace {layer} looks empty"
+
+    # a section is the text between two "##" headings
+    runtime = load_section("05_runtime", "The four policy modes")
+    assert "bali" in runtime and "learned" in runtime, runtime[:200]
+    assert "The four policy modes" not in runtime, "the heading leaked into the body"
+
+    # a missing section is empty, never an exception
+    assert load_section("05_runtime", "no such section") == ""
+    assert load_section("99_nonexistent", "x") == ""
+
+    # the generated block is reachable through its markers
+    block = load_generated("05_runtime", "learned-knowledge")
+    assert "WHAT BALIBASE TAUGHT US" in block, block[:200]
+    print("  ✓ Workspaces load by layer, section and generated block")
+
+
+def test_prompt_carries_the_learned_evidence():
+    print("=== Testing the evidence-driven prompt ===")
+    from ai_controller import _build_prompt
+
+    metrics = {"gap_fraction": 0.35, "identity": 0.61, "alignment_length": 300,
+               "avg_sequence_length": 30, "sp_score": 0.3, "cs_score": 0.05,
+               "conservation": 0.2, "gap_distribution": 0.4, "hill_q0_avg": 3.0,
+               "hill_q1_avg": 1.6, "hill_q2_avg": 1.2, "hill_q1_max": 4.1,
+               "hill_problematic_columns": []}
+    prompt = _build_prompt(metrics, {"status": "running", "instability": 1.0},
+                           {"current_tool": "mafft", "extra_args": "",
+                            "probe_metrics": metrics, "rag_context": ""})
+
+    # the learned evidence is there
+    assert "WHAT BALIBASE TAUGHT US" in prompt, "the learned knowledge is missing"
+    assert "muscle:align" in prompt and "mafft:--auto" in prompt
+    # the hardcoded rule script is gone
+    assert "DECISION RULES (apply in order" not in prompt,         "the hardcoded rule script is still in the prompt"
+    assert "gap_fraction > 0.15 AND current tool is mafft" not in prompt,         "the old 0.15 reflex is still in the prompt"
+    # the guidance line stays, and the gap is not sold as a quality score
+    assert "use your own judgement" in prompt
+    assert "NOT an alignment-quality score" in prompt
+    # the ESM section is untouched
+    assert "ESM-2 FLAGS" in prompt and "TRIMAL FLAGS" in prompt
+    # the probe's metrics travel with the prompt
+    assert "the mafft --auto probe" in prompt
+    print("  ✓ The prompt carries the learned evidence, not a rule script")
+
+
+def test_prompt_token_budget():
+    print("=== Testing the prompt token budget ===")
+    from ai_controller import _build_prompt
+
+    metrics = {"gap_fraction": 0.35, "identity": 0.61, "alignment_length": 300,
+               "avg_sequence_length": 30, "sp_score": 0.3, "cs_score": 0.05,
+               "conservation": 0.2, "gap_distribution": 0.4, "hill_q0_avg": 3.0,
+               "hill_q1_avg": 1.6, "hill_q2_avg": 1.2, "hill_q1_max": 4.1,
+               "hill_problematic_columns": []}
+    prompt = _build_prompt(metrics, {"status": "running", "instability": 1.0},
+                           {"current_tool": "mafft", "extra_args": "",
+                            "probe_metrics": metrics, "rag_context": ""})
+    # the static prompt must stay small: the LLM's prefill is the wall
+    # (60-75 s on the CPU half of an 8B model on a 4 GB GPU)
+    budget = 10500
+    assert len(prompt) <= budget, \
+        f"the prompt grew to {len(prompt)} chars (budget {budget})"
+    print(f"  ✓ The static prompt is {len(prompt)} chars "
+          f"(~{len(prompt)//4} tokens, budget {budget})")
+
+
+def test_generated_knowledge_is_current():
+    print("=== Testing the generated learned knowledge ===")
+    import subprocess
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    py = sys.executable
+    result = subprocess.run(
+        [py, str(repo / "scripts" / "gen_workspace_rules.py"), "--check"],
+        capture_output=True, text=True, cwd=str(repo))
+    assert result.returncode == 0, (
+        "the generated learned-knowledge block is out of date - run "
+        f"python scripts/gen_workspace_rules.py\n{result.stdout}{result.stderr}")
+    print("  ✓ The generated block matches the fitted policy")
+
 def main():
     print("Running all tests...\n")
 
@@ -1618,6 +1710,10 @@ def main():
     test_test_only_datasets_never_leak_into_learning()
     test_policy_selection_contract()
     test_out_dir_outputs()
+    test_workspace_loader()
+    test_prompt_carries_the_learned_evidence()
+    test_prompt_token_budget()
+    test_generated_knowledge_is_current()
 
     print("All tests completed!")
 

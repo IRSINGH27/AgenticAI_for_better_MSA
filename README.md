@@ -302,6 +302,7 @@ AI/
 |-----|----------------|
 | **[SLIDE_STATS.md](SLIDE_STATS.md)** | **Slide-ready stats** — separate tables for Agent A and Agent B, train/dev/test splits, every column explained, verdict bullets |
 | **[SLIDE_DIAGRAMS.md](SLIDE_DIAGRAMS.md)** | **Slide-ready mermaid diagrams** — the pipeline (Agent A, 4 policy modes), the learning loop (both agents), and the trimmer at runtime (Agent B) |
+| **[workspaces/](workspaces/README.md)** | **the agent's map** — the repository by technical layer, one compact markdown workspace per layer, and `index.yaml` (the machine-readable map: task → workspace). The decision engine reads its context from `workspaces/05_runtime/` instead of a hardcoded rule script |
 | **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)** | **All benchmark statistics in one place** — held-out test, 5-fold CV, full leaderboard columns, SABRE cross-check, Agent B inferential tables, composite sweep, tree validation, not-run items, resolved contradictions, raw-artifact index |
 | [FlowChart.md](FlowChart.md) | **How the AI works end-to-end** — 8 Mermaid diagrams: big picture, loop, decision engine (rules → LLM → overrides), tools, ESM, knowledge/RAG, batch build, reporting |
 | [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | Good vs bad scoring: gap fraction, Shannon conservation, Hill q0/q1/q2, thresholds |
