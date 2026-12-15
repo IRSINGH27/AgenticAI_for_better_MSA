@@ -230,6 +230,17 @@ Worse on **74/100** families (mean Δ gap **+0.047**): the LLM echoes *"gap >
 0.15 → switch tools"* and asks for MUSCLE in 84/100 families, and on these
 short-peptide families MUSCLE's alignment has a *higher* gap fraction.
 
+**After the evidence-driven prompt** (the LLM reasons from what BAliBASE
+measured instead of that script) and the churn fix, on the same 30 families:
+
+| | before | after |
+|---|---|---|
+| iterations per family | 4 – 10 | **2 – 3** |
+| wall time per family | 662 s | **389 s** |
+| LLM timeouts | 170 / 100 families | **0 / 30** |
+| gap vs the `mafft --auto` probe | +0.0470 (worse) | **−0.0015 (never worse)** |
+| the LLM's tool = the learned policy's | 99 % (it followed the script) | 86 % (it reasons from the evidence) |
+
 ---
 
 ## Glossary — every statistics column

@@ -38,6 +38,12 @@ iterations **10**.  The CLI defaults now match the library defaults.
 alongside it and **logged as evidence** (`policy_agreement`, the policy's tool);
 the agreement rate is a reported metric, not an override.
 
+**The loop stops when a switch stops paying off.**  If a tool switch did not
+reduce the gap fraction, the pipeline accepts the alignment it has instead of
+letting the engine ask for another switch (measured: 4-10 iterations per family
+before, 2-3 after — each iteration is an LLM call at 60-140 s on this box).
+This is a *stopping* rule, not a quality claim about which alignment is better.
+
 ## What BAliBASE taught us
 
 This block is **generated** from `knowledge/bali_policy.json` and the BAliBASE

@@ -71,6 +71,29 @@ def parse_log(text: str) -> dict:
     return out
 
 
+def _kill_children():
+    """Kill the process groups of the children still running.
+
+    A child that outlives the runner keeps its CUDA context alive, and the
+    GPU memory it holds starves the LLM (ollama offloads less to the GPU and
+    the decode becomes an order of magnitude slower).
+    """
+    for pid in list(_CHILDREN):
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    _CHILDREN.clear()
+
+
+def _on_term(signum, frame):
+    _kill_children()
+    raise SystemExit(0)
+
+
+_CHILDREN = set()
+
+
 def run_one(job):
     family, case, out_dir, log_dir, timeout, esm_device, esm_threads, tree_threads = job
     out_dir = pathlib.Path(out_dir)
@@ -93,21 +116,26 @@ def run_one(job):
         # child tools (mafft, iqtree2, the ESM pass) can be killed at once
         proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT,
                                 env=env, start_new_session=True)
+        child_pid = proc.pid
+        _CHILDREN.add(child_pid)
         try:
             rc = proc.wait(timeout=timeout)
             status = "ok" if rc == 0 else "failed"
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                os.killpg(os.getpgid(child_pid), signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
                 pass
             proc.wait()
             rc = -9
             status = "timeout"
+        finally:
+            _CHILDREN.discard(child_pid)
     wall = round(time.time() - t0, 1)
     info = parse_log(log_path.read_text(errors="replace"))
     info.update({"family": family, "status": status, "rc": rc,
-                 "wall_s": wall, "log": str(log_path.relative_to(REPO))})
+                 "wall_s": wall,
+                 "log": os.path.relpath(log_path.resolve(), REPO)})
     # Agent B's decision + the tree artefacts
     dec = out_dir / "decision.json"
     if dec.exists():
@@ -156,6 +184,8 @@ def main() -> int:
                     help="skip the families that already finished (ok) in the "
                          "results file")
     args = ap.parse_args()
+    signal.signal(signal.SIGTERM, _on_term)
+    signal.signal(signal.SIGINT, _on_term)
 
     rows = []
     with open(args.manifest) as fh:

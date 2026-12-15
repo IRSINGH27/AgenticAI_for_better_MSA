@@ -823,6 +823,49 @@ Measured facts behind the design decisions:
 
 ---
 
+## 9c-bis. The evidence-driven prompt, re-measured on 30 Pfam families (2026-12-08)
+
+The prompt no longer carries a hardcoded rule script; it carries **what
+BAliBASE measured** (the aligner-quality table, the per-class table with the
+margins, the class tree as readable rules at 78 %, the action tree at 53 %
+stated as weak evidence) and the LLM decides.  The pipeline also stops when a
+tool switch stops paying off (a *stopping* rule, not a quality claim).
+
+30 Pfam families (the first 30 of the test set), isolated KB, 2 workers:
+
+| | before (rule script) | after (the learned evidence) |
+|---|---|---|
+| completed | 30 / 30 | 30 / 30 |
+| iterations per family | 4 – 10 | **2 – 3** |
+| wall time per family (median) | 662 s | **389 s** (−41 %) |
+| static prompt | 12 120 chars (~3 030 tok) | **10 106 chars (~2 526 tok)** |
+| LLM timeouts (silent fallbacks) | 170 / 100 families | **0 / 30** |
+| the LLM switches to MUSCLE | 84 / 100 | 29 / 30 (it cites the evidence) |
+| the LLM's tool = the learned policy's tool | 99 % | **86 %** (25 / 29) |
+| mean gap fraction | 0.4034 | **0.3554** |
+| gap vs the `mafft --auto` probe | **+0.0470 (worse)** | **−0.0015 (never worse: 2 better, 28 identical, 0 worse)** |
+
+Reading it honestly:
+
+- The pipeline **no longer degrades** the gap observable relative to its own
+  probe (it was +0.047 worse on the same families).  Most of that comes from
+  the churn fix: the old loop ran 4-10 iterations, each a chance to end on a
+  worse alignment, and each iteration cost an LLM call.
+- The agreement with the learned policy fell from 99 % to 86 % — but the old 99 %
+  was the LLM *following the script* (the script encodes the same reflex as the
+  thresholds).  The 86 % is the LLM reproducing the learned decision **from the
+  evidence alone**, with no rule script and no past-run context (the pilot's KB
+  was empty).  That is the trade the round was made for.
+- **The gap is not a quality criterion** (§9d), so "on par with the probe"
+  means *not worse on that observable*, not "a better alignment".  Without a
+  reference the quality question stays open — that is the proxy work of the next
+  round.
+- The pilot ran with an **isolated KB**, so Agent B had no policy to load
+  (`knowledge/` holds both policies, and the isolated directory did not) → the
+  trimmer was inert in the pilot and the pilot says nothing about it.
+
+---
+
 ## 9d. The gap fraction is not an alignment-quality criterion (2026-12-08)
 
 A pipeline that keeps "the alignment with the lowest gap fraction" looks

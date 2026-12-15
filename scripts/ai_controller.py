@@ -113,8 +113,10 @@ TRIMAL FLAGS:
 {trimal_flags}
 
 HOW TO DECIDE:
-- Decide from the evidence above (what BAliBASE measured) and from the current
+- Decide from the evidence above (what BaliBASE measured) and from the current
   metrics. Where the evidence is silent for this family, use your own judgement.
+- If the previous tool switch did not improve the metrics, do not switch again:
+  accept the alignment you already have (a repeated switch only costs time).
 - Trimming is a SEPARATE agent's job (Agent B trims the finished alignment):
   do not request a "trim" action.
 - The gap fraction is NOT an alignment-quality score - a lower gap can mean a

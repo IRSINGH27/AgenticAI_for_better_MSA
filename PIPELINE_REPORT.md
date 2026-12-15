@@ -341,6 +341,17 @@ Three findings:
    learned policy closes the loop (93/100 families); 4 workers made it worse
    (3 of the first 4 families timed out), 2 workers is right for this box.
 
+### 8.0b. The evidence-driven prompt, re-measured (2026-12-08)
+
+The decision engine no longer receives a hardcoded rule script; it receives
+**what BAliBASE measured** and reasons from it.  On the same 30 Pfam families:
+the iterations per family fell from 4-10 to **2-3**, the wall time from 662 s
+to **389 s**, the LLM timeouts from 170 (per 100 families) to **0**, and the
+pipeline no longer degrades the gap observable relative to its own probe
+(+0.0470 → **−0.0015**).  The LLM now agrees with the learned policy's tool
+in 86 % of the families (was 99 % — but the old 99 % was the LLM following the
+script).  Details: `BENCHMARK_STATS §9c-bis`.
+
 ### 8.1 Agent B — the trimming question, closed (2026-12-08)
 
 Three experiments, all offline on the existing 60-family tree set:

@@ -287,6 +287,7 @@ def run_pipeline(
     best = {"gap": None, "aligned": None, "metrics": None}
     probe_metrics = {}          # the first alignment's metrics (the evidence
                                 # the LLM sees next to the current one)
+    probe_tool = "mafft"        # the tool that produced the probe
     policy_opinion = None       # what the learned policy would pick (logged)
 
     def _consider(cand_aligned, cand_metrics):
@@ -306,6 +307,7 @@ def run_pipeline(
         metrics = compute_extended_metrics(aligned)
         if not probe_metrics:
             probe_metrics = dict(metrics)
+            probe_tool = tool
         _consider(aligned, metrics)
 
         converged, conv_info = tracker.check(metrics)
@@ -422,6 +424,18 @@ def run_pipeline(
                         and decision.get("action") == "accept"))
             decision = {**decision, "_policy_opinion": policy_opinion,
                         "_policy_agreement": bool(same)}
+
+        # If a tool switch did not pay off, stop switching.  The LLM keeps
+        # asking for another switch otherwise (measured: 10 iterations on some
+        # families = 10 LLM calls), and each call costs 60-140 s on this box.
+        # This is a STOPPING rule (did the switch help?), not a quality claim
+        # about which alignment is better.
+        if (probe_metrics and tool != probe_tool
+                and metrics.get("gap_fraction") is not None
+                and metrics["gap_fraction"] >=
+                probe_metrics.get("gap_fraction", 0) - 1e-9):
+            print("  -> The switch did not improve the alignment; keeping it.")
+            decision = {**decision, "action": "accept"}
 
         print(f"  action: {decision['action']}, instability: {conv_info['instability']:.4f}, gap: {metrics['gap_fraction']:.3f}, reason: {decision.get('reason', '')[:60]}")
 
