@@ -83,11 +83,16 @@ observables (dev AUC 0.53). **Verdict: on this data, do not trim.**
 | pipeline (LLM + policy in prompt) | bali3 | 8 | 0.515 | 0.290 | 172.0 |
 | mafft | sabre | 40 | 0.736 | 0.539 | 1.3 |
 | muscle | sabre | 40 | 0.740 | 0.552 | 1.3 |
-| **pipeline (learned policy)** | sabre | 40 | **0.740** | **0.552** | **7.7** |
+| **pipeline (learned policy)** | sabre | 40 | **0.746** | **0.559** | **7.9** |
+| **pipeline (decision engine: LLM + the learned evidence)** | sabre | 40 | **0.747** | **0.561** | 190.4 |
 | pipeline (previous LLM loop) | sabre | 28 | 0.651 | 0.443 | 204.0 |
 
 The deterministic learned policy matches the best fixed aligner while the LLM loop
-is slower and worse. SABRE (SABMark v1.65-derived) is **test-only**.
+is slower and worse. SABRE (SABMark v1.65-derived) is **test-only**: the
+evaluation runs with an isolated knowledge base (the shipped one is asserted
+unchanged) and the policies are pinned read-only. The decision engine is the
+best of the four arms there (SP 0.747 / TC 0.561) and **+0.096 SP** above the
+previous LLM loop.
 
 ### Reports to read
 

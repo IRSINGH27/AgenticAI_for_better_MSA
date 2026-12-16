@@ -22,6 +22,11 @@
    the learned thresholds still encode "BAliBASE prefers MUSCLE" — a regime
    where we have no evidence either way. The open work: a proxy criterion
    validated against SP, then a re-fit for Pfam-like families.
+4. **The generalisation check** — on **SABRE** (test-only, 40 cases, a dataset
+   the system never learned from) the decision engine reaches **SP 0.7472 /
+   TC 0.5605**: better than MUSCLE (0.7401), better than the learned policy
+   alone (0.7465), and **+0.096 SP above the previous LLM loop** (0.6513,
+   which collapsed because its fallback trimmed the alignment).
 
 ## Exporting the diagrams
 

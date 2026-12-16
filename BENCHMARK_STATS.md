@@ -244,6 +244,40 @@ a different, larger bali3 run: 76 cases across ref11..ref50.)
 | our `muscle:align` | — | **0.740 / 0.552** |
 | our learned policy | — | **0.740 / 0.552** (= muscle exactly) |
 
+### 5.0 The pipeline re-measured on SABRE (2026-12-16, test-only)
+
+The same 40 cases, the same scorer, the **decision engine** (llama3 + the
+learned evidence) against the aligners and the learned policy
+(`benchmark/eval_sabre.py` → `benchmark/results/sabre_run/`):
+
+| method | n | SP | TC | s/case |
+|---|---|---|---|---|
+| `mafft --auto` | 40 | 0.7356 | 0.5392 | 1.3 |
+| `muscle:align` | 40 | 0.7401 | 0.5521 | 1.3 |
+| the learned policy (no LLM) | 40 | 0.7465 | 0.5590 | 7.9 |
+| **the decision engine (LLM)** | 40 | **0.7472** | **0.5605** | 190.4 |
+| *the previous LLM loop (2026-08)* | 28 | *0.6513* | *0.4429* | *204.0* |
+| *published `kalign2` (qscore oracle)* | 423 | *0.740* | *0.565* | – |
+| *published `mafft6.603linsi` (qscore oracle)* | 423 | *0.734* | *0.542* | – |
+
+- **The decision engine is the best of the four arms** (SP 0.7472 / TC 0.5605),
+  and it is **+0.096 SP above the previous LLM loop** — that loop used to
+  collapse on this data because its fallback *trimmed* the alignment (SP 0.651,
+  TC 0.443).
+- It agreed with the learned policy on **39 / 40** cases and **improved 1**
+  (better on 1, worse on 0).
+- 40 / 40 trees, 0 errors, **0 LLM fallbacks** (every case was decided by the
+  LLM, none by the fallback).
+- The cost is the LLM: 190 s/case (median 213 s) against 7.9 s for the policy
+  alone — the same trade as on BAliBASE.
+
+**The test-only guarantee held.** The harness ran with an **isolated** knowledge
+base (`MSA_KNOWLEDGE_DIR`) while the two policy files were pinned to the
+shipped ones (`MSA_BALI_POLICY`, `AGENTB_POLICY`, read-only), and it asserts
+that the shipped knowledge base is unchanged: **2 780 experiments before, 2 780
+after** ✓. No SABRE case can reach the learning path (`dataset_roles.TEST_ONLY`)
+nor the shipped KB.
+
 ### 5.1 Published qscore oracle — bali3 (13 methods)
 
 Source: `benchmark/data/bench1.0/bali3/qscore/*` (bundled BAliBASE qscore

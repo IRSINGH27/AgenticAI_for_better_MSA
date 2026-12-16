@@ -53,7 +53,7 @@ ref20 = similar, ref30 = divergent, ref40 = extreme, ref50 = long
 | test cases inside the supervision data | **0 / 76** |
 | 5-fold CV of threshold selection: in-sample vs held-out | 0.8847 vs 0.8845 → **gap +0.0001** |
 | out-of-sample mode comparison (SP) | thresholds 0.8845 · class 0.8840 · tree 0.8802 · always-muscle 0.8846 |
-| external SABRE cross-check (test-only) | policy = MUSCLE exactly: SP 0.740 / TC 0.552 @ 7.7 s vs previous LLM loop 204 s |
+| external SABRE cross-check (test-only, 40 cases) | **the decision engine: SP 0.7472 / TC 0.5605 @ 190 s** — the best of the four arms (mafft 0.7356, muscle 0.7401, the policy alone 0.7465) and **+0.096 SP over the previous LLM loop** (0.6513, it trimmed and collapsed); it agreed with the policy on 39/40 cases and improved 1; 0 fallbacks, 40/40 trees, and the shipped KB was untouched (2 780 → 2 780) |
 
 ### A5. Measured action vocabulary (TRAIN + DEV SP, all 11 actions)
 

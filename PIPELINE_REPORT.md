@@ -352,6 +352,25 @@ pipeline no longer degrades the gap observable relative to its own probe
 in 86 % of the families (was 99 % — but the old 99 % was the LLM following the
 script).  Details: `BENCHMARK_STATS §9c-bis`.
 
+### 8.0c. SABRE: the decision engine on a dataset it never learned from (2026-12-16)
+
+The same 40 SABRE cases, the same scorer, the decision engine against the
+aligners and the learned policy (`benchmark/eval_sabre.py`):
+
+| method | SP | TC | s/case |
+|---|---|---|---|
+| `mafft --auto` | 0.7356 | 0.5392 | 1.3 |
+| `muscle:align` | 0.7401 | 0.5521 | 1.3 |
+| the learned policy (no LLM) | 0.7465 | 0.5590 | 7.9 |
+| **the decision engine (LLM)** | **0.7472** | **0.5605** | 190.4 |
+| the previous LLM loop (2026-08) | 0.6513 | 0.4429 | 204.0 |
+
+The decision engine is the **best of the four arms** and **+0.096 SP above the
+old LLM loop**, which used to collapse here because its fallback *trimmed* the
+alignment. It agreed with the learned policy on 39/40 cases and improved one.
+The test-only guarantee held: the run used an isolated knowledge base and the
+shipped one was asserted unchanged (2 780 experiments before and after).
+
 ### 8.1 Agent B — the trimming question, closed (2026-12-08)
 
 Three experiments, all offline on the existing 60-family tree set:
