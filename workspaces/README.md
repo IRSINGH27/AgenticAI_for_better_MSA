@@ -31,6 +31,23 @@ layers, their paths, the tasks they answer and the entry points.
 4. **Generated blocks** are marked `<!-- BEGIN GENERATED: … -->` / `<!-- END -->`.
    Never hand-edit inside them; the generator owns them.
 
+## Where the code is
+
+The layers have a matching place in the code:
+
+| layer | code |
+|---|---|
+| 02 data, 03 knowledge, 04 models | `src/shared/`, `knowledge/`, `agent_b/rag_store/` |
+| 05 runtime | `src/agent_a/runtime/`, `src/agent_a/llm/`, `src/agent_b/runtime/` |
+| 06 tools | `src/agent_a/align/`, `src/agent_b/core/env.py`, `src/shared/protein_embeddings.py` |
+| 07 training | `src/agent_b/training/`, `src/benchmark/learn_policy.py` |
+| 08 evaluation | `src/agent_b/evaluation/`, `src/benchmark/`, `src/agent_a/tests/`, `src/agent_b/tests/` |
+| 09 ops | `src/ops/`, `build.sh`, `demo.sh` |
+
+`src/` is on `sys.path` (the entry points add it themselves; `conftest.py`
+does it for pytest), so the packages are imported as `agent_a.core.config`,
+`agent_b.training.train`, and so on.
+
 ## The data flow in one line
 
 ```

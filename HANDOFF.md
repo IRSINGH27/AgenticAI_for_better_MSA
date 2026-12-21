@@ -385,6 +385,9 @@ User FASTA File
   together with `-fast` (so the fast search runs without UFBoot, supports from
   SH-aLRT); BMGE needs `-i/-t/-of` and rejects `--version`; DendroPy 5 uses
   `update_bipartitions()`; IQ-TREE needs equal-length sequences
+- **Layer layout**: `src/{shared,agent_a,agent_b,benchmark,ops}` - the code by
+  technical layer (see `workspaces/index.yaml` for the map and
+  `workspaces/README.md` for the layer-to-code table). `src` is on `sys.path`.
 - **Separation rules**: `src/agent_a/` = Agent A (frozen), `src/agent_b/` = Agent B; the
   import-boundary test forbids Agent B from importing Agent A's decision layer,
   reading `knowledge/bali_policy.json`, or touching Agent A's RAG files
