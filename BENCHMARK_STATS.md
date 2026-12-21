@@ -933,7 +933,7 @@ cost 0.15 SP on BAliBASE.
 
 ## 10. Planned statistics
 
-Planned in `benchmark/PLAN.md` / `benchmark/README.md` (2026-11-27). Status as of
+Planned in `src/benchmark/PLAN.md` / `src/benchmark/README.md` (2026-11-27). Status as of
 **2026-12-07**: four produced, one still open.
 
 | planned item | expected artifact | status |

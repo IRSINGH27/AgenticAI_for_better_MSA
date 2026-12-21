@@ -34,7 +34,6 @@ backups/
 
 # Logs
 logs/
-scripts/logs/
 
 # Re-include small test fixtures (overridden by *.fasta above)
 !test.fasta

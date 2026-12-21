@@ -351,7 +351,7 @@ v1.65** ("consistent multiple alignments constructed from SABMARK v1.65") — 42
 plus published qscore values for many tools. The original SABMark site is dead and the
 HuggingFace port is pairwise-only (not usable for an MSA pipeline), so `sabre` is the
 SABMark-derived multiple-alignment benchmark available in this layout. It arrives with
-the standard download (`benchmark/download_data.sh` → `bench.tar.gz`, 867 sabre
+the standard download (`src/benchmark/download_data.sh` → `bench.tar.gz`, 867 sabre
 entries).
 
 **It is registered as TEST-ONLY and cannot enter the learning path**
