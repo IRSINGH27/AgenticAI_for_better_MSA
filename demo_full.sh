@@ -171,7 +171,7 @@ fi
 echo ""
 
 print_step "Strategy performance:"
-python scripts/dashboard.py --strategies
+python src/agent_a/report/dashboard.py --strategies
 
 pause
 
@@ -179,7 +179,7 @@ pause
 # STEP 5: Show dashboard summary
 # =============================================================================
 print_header "STEP 5: Full Dashboard Summary"
-python scripts/dashboard.py --dashboard
+python src/agent_a/report/dashboard.py --dashboard
 
 pause
 
@@ -187,7 +187,7 @@ pause
 # STEP 6: Learning timeline
 # =============================================================================
 print_header "STEP 6: Learning Timeline (chronological progress)"
-python scripts/dashboard.py --timeline
+python src/agent_a/report/dashboard.py --timeline
 
 pause
 
@@ -195,7 +195,7 @@ pause
 # STEP 7: Cross-validation
 # =============================================================================
 print_header "STEP 7: Cross-Validation - How Well Did We Learn?"
-python scripts/dashboard.py --validate
+python src/agent_a/report/dashboard.py --validate
 
 pause
 
@@ -203,7 +203,7 @@ pause
 # STEP 8: Detailed report
 # =============================================================================
 print_header "STEP 8: Detailed Report"
-python scripts/dashboard.py --report
+python src/agent_a/report/dashboard.py --report
 
 pause
 
@@ -213,22 +213,22 @@ pause
 print_header "STEP 8b: Storage Format - Three-Layer Architecture"
 
 print_step "Format info (TOON / JSONL / sparse layout):"
-python scripts/dashboard.py --format-info
+python src/agent_a/report/dashboard.py --format-info
 
 pause
 
 print_step "Sparse index details (matrix shape, vocab, density):"
-python scripts/dashboard.py --sparse-info
+python src/agent_a/report/dashboard.py --sparse-info
 
 pause
 
 print_step "TOON context preview (what the LLM actually sees):"
-python scripts/dashboard.py --toon-context
+python src/agent_a/report/dashboard.py --toon-context
 
 pause
 
 print_step "Format comparison (sizes side by side):"
-python scripts/dashboard.py --compare-formats
+python src/agent_a/report/dashboard.py --compare-formats
 
 pause
 
@@ -237,7 +237,7 @@ pause
 # =============================================================================
 print_header "STEP 9: Export Knowledge Base (Share With Others)"
 EXPORT_FILE="demo_export_$(date +%Y%m%d_%H%M%S).zip"
-python scripts/dashboard.py --export "$EXPORT_FILE"
+python src/agent_a/report/dashboard.py --export "$EXPORT_FILE"
 echo ""
 print_info "Export created: $PIPELINE_DIR/$EXPORT_FILE"
 
@@ -256,7 +256,7 @@ if [ -f "$KNOWLEDGE_DIR/experiments.jsonl" ]; then
     echo ""
     read -p "Rate this experiment (1-5, or 0 to skip): " RATING
     if [[ "$RATING" =~ ^[1-5]$ ]]; then
-        python scripts/dashboard.py --feedback "$LAST_ID" --rating "$RATING" 2>/dev/null || \
+        python src/agent_a/report/dashboard.py --feedback "$LAST_ID" --rating "$RATING" 2>/dev/null || \
         echo "(feedback system may not support this exact syntax - skip)"
     fi
 fi
@@ -288,16 +288,16 @@ echo "Pipeline log location: $LOGS_DIR"
 echo ""
 echo "Useful follow-up commands:"
 echo "  python run_pipeline.py <fasta> -n 10     # Run on your own data"
-echo "  python scripts/dashboard.py --dashboard  # View learning summary"
-echo "  python scripts/dashboard.py --strategies # View per-strategy success"
-echo "  python scripts/dashboard.py --timeline   # View learning history"
-echo "  python scripts/dashboard.py --export x.zip  # Share knowledge"
+echo "  python src/agent_a/report/dashboard.py --dashboard  # View learning summary"
+echo "  python src/agent_a/report/dashboard.py --strategies # View per-strategy success"
+echo "  python src/agent_a/report/dashboard.py --timeline   # View learning history"
+echo "  python src/agent_a/report/dashboard.py --export x.zip  # Share knowledge"
 echo ""
 echo "Storage format tools (TOON / sparse):"
-echo "  python scripts/dashboard.py --format-info    # Show storage layout"
-echo "  python scripts/dashboard.py --sparse-info    # Sparse index details"
-echo "  python scripts/dashboard.py --toon-context   # Preview LLM context"
-echo "  python scripts/dashboard.py --compare-formats # Compare JSONL vs TOON vs sparse"
-echo "  python scripts/dashboard.py --inspect        # List all experiments"
-echo "  python scripts/dashboard.py --inspect <id>   # Inspect specific experiment"
+echo "  python src/agent_a/report/dashboard.py --format-info    # Show storage layout"
+echo "  python src/agent_a/report/dashboard.py --sparse-info    # Sparse index details"
+echo "  python src/agent_a/report/dashboard.py --toon-context   # Preview LLM context"
+echo "  python src/agent_a/report/dashboard.py --compare-formats # Compare JSONL vs TOON vs sparse"
+echo "  python src/agent_a/report/dashboard.py --inspect        # List all experiments"
+echo "  python src/agent_a/report/dashboard.py --inspect <id>   # Inspect specific experiment"
 echo ""

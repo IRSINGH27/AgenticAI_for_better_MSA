@@ -2,7 +2,7 @@
 
 ## Agent A's policy — `knowledge/bali_policy.json` (tracked, 19 KB)
 
-Fitted by `benchmark/learn_policy.py` on the BAliBASE train+dev split
+Fitted by `src/benchmark/learn_policy.py` on the BAliBASE train+dev split
 (233 train / 77 dev; the 76 test cases were never seen).  Blocks:
 
 | block | content |
@@ -16,11 +16,11 @@ Fitted by `benchmark/learn_policy.py` on the BAliBASE train+dev split
 | `constraints` | the feature names |
 
 **The two trees are exported as raw JSON** (no sklearn at runtime) and are walked
-by a pure-Python reader (`scripts/learned_policy.py::walk_tree`).
+by a pure-Python reader (`src/agent_a/runtime/learned_policy.py::walk_tree`).
 
 ## Agent B's policy — `knowledge/sim_trim_policy.json` (tracked, 2 KB)
 
-Fitted by `agent_b/scripts/train.py` from the tree outcomes.
+Fitted by `src/agent_b/training/train.py` from the tree outcomes.
 
 | block | content |
 |---|---|
@@ -44,10 +44,10 @@ the other six (the ESM grid, whose effect is ±0.0000) are empty and predict
 
 | artefact | loader | override |
 |---|---|---|
-| `bali_policy.json` | `scripts/learned_policy.py::load_policy` (mtime-cached) | `$MSA_BALI_POLICY` |
-| `sim_trim_policy.json` | `agent_b/scripts/decide.py::load_policy` | `$AGENTB_POLICY` |
-| `outcome_models.joblib` | `agent_b/scripts/decide.py::_load_models` | the path in the policy's `model.path` |
-| the trim observations | `agent_b/scripts/rag.py::load_observations` (mtime-cached) | `$AGENTB_RAG_DIR` |
+| `bali_policy.json` | `src/agent_a/runtime/learned_policy.py::load_policy` (mtime-cached) | `$MSA_BALI_POLICY` |
+| `sim_trim_policy.json` | `src/agent_b/runtime/decide.py::load_policy` | `$AGENTB_POLICY` |
+| `outcome_models.joblib` | `src/agent_b/runtime/decide.py::_load_models` | the path in the policy's `model.path` |
+| the trim observations | `src/agent_b/runtime/rag.py::load_observations` (mtime-cached) | `$AGENTB_RAG_DIR` |
 
 ## The rule that selects
 

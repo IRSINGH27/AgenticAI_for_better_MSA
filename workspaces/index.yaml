@@ -82,17 +82,18 @@ tasks:
 
 entry_points:
   pipeline: python run_pipeline.py <fasta> --out-dir out/
-  test_set: python scripts/make_pfam_testset.py --n 100 --sample 50
-  run_test_set: python scripts/run_pfam_testset.py --workers 2 --timeout 1200
-  report_test_set: python scripts/report_pfam_testset.py --baseline
-  agent_b_workflow: python agent_b/scripts/run_workflow.py --all
+  test_set: python src/ops/make_pfam_testset.py --n 100 --sample 50
+  run_test_set: python src/ops/run_pfam_testset.py --workers 2 --timeout 1200
+  report_test_set: python src/ops/report_pfam_testset.py --baseline
+  agent_b_workflow: python src/agent_b/cli/run_workflow.py --all
   kb_batch: ./build.sh --resume
-  learn_agent_a: python benchmark/learn_policy.py --dataset bali3
-  learn_agent_b: python agent_b/scripts/train.py
-  proxy_validation: python agent_b/scripts/proxy_eval.py --baseline
-  regenerate_workspaces: python scripts/gen_workspace_rules.py
-  tests_agent_a: python scripts/test_pipeline.py
-  tests_agent_b: python -m pytest agent_b/tests -q
+  learn_agent_a: python src/benchmark/learn_policy.py --dataset bali3
+  learn_agent_b: python src/agent_b/training/train.py
+  proxy_validation: python src/agent_b/evaluation/proxy_eval.py --baseline
+  sabre_test: python src/benchmark/eval_sabre.py --workers 4
+  regenerate_workspaces: python src/ops/gen_workspace_rules.py
+  tests_agent_a: python src/agent_a/tests/test_pipeline.py
+  tests_agent_b: python -m pytest src/agent_b/tests -q
 
 # the artefacts the runtime reads (the "models" layer)
 artefacts:
@@ -103,7 +104,12 @@ artefacts:
   agent_b_store: agent_b/rag_store/trim_observations.jsonl
 
 conventions:
-  packages: scripts/ (Agent A), agent_b/scripts/ (Agent B), benchmark/ (the harness)
+  layout: src/{shared,agent_a,agent_b,benchmark,ops} - the code by technical
+    layer; src is on sys.path (the entry points add it themselves, conftest.py
+    does it for pytest)
+  packages: src/agent_a (the aligner chooser), src/agent_b (the trimmer),
+    src/benchmark (the harness), src/ops (the repo-level tools),
+    src/shared (the ESM layer + the workspace loader, used by both agents)
   policy_env_overrides: MSA_BALI_POLICY, AGENTB_POLICY, AGENTB_RAG_DIR
   tool_env: seqTools
   esm_device: MSA_ESM_DEVICE (cpu on a 4 GB GPU)

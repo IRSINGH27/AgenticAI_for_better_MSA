@@ -1,6 +1,6 @@
 # The gap fraction is not an alignment-quality criterion
 
-Measured on the 310 BAliBASE 3 cases with at least two aligner actions (`benchmark/gap_vs_sp.py`).
+Measured on the 310 BAliBASE 3 cases with at least two aligner actions (`src/benchmark/gap_vs_sp.py`).
 
 | | |
 |---|---|

@@ -47,7 +47,7 @@ if [ ${#PASSTHRU[@]} -gt 0 ]; then
   ARGS+=("${PASSTHRU[@]}")
 fi
 
-nohup "$PY" scripts/build_knowledge.py "${ARGS[@]}" >"$LOG_FILE" 2>&1 &
+nohup "$PY" src/agent_a/build/build_knowledge.py "${ARGS[@]}" >"$LOG_FILE" 2>&1 &
 PID=$!
 echo "$PID" >"$PID_FILE"
 echo "$PID" >build.pid

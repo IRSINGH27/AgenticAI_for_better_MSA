@@ -51,7 +51,7 @@ echo ">>> DEMO 2: Learning Dashboard"
 echo "========================================"
 echo "Shows accumulated experiments and success rates"
 echo ""
-python scripts/dashboard.py --dashboard
+python src/agent_a/report/dashboard.py --dashboard
 echo ""
 echo "✓ Demo 2 Complete"
 echo ""
@@ -82,7 +82,7 @@ echo ">>> DEMO 4: Learning Timeline"
 echo "========================================"
 echo "Shows chronological history of all experiments"
 echo ""
-python scripts/dashboard.py --timeline
+python src/agent_a/report/dashboard.py --timeline
 echo ""
 echo "✓ Demo 4 Complete"
 echo ""
@@ -97,7 +97,7 @@ echo ">>> DEMO 5: Strategy Performance Analysis"
 echo "========================================"
 echo "Shows which strategies work best based on experiments"
 echo ""
-python scripts/dashboard.py --strategies
+python src/agent_a/report/dashboard.py --strategies
 echo ""
 echo "✓ Demo 5 Complete"
 echo ""
@@ -112,7 +112,7 @@ echo ">>> DEMO 6: Cross-Validation"
 echo "========================================"
 echo "Tests how well learned strategies predict outcomes"
 echo ""
-python scripts/dashboard.py --validate
+python src/agent_a/report/dashboard.py --validate
 echo ""
 echo "✓ Demo 6 Complete"
 echo ""
@@ -127,7 +127,7 @@ echo ">>> DEMO 7: Export Knowledge Base"
 echo "========================================"
 echo "Export learned knowledge to share with others"
 echo ""
-python scripts/dashboard.py --export demo_export.zip
+python src/agent_a/report/dashboard.py --export demo_export.zip
 echo ""
 echo "Exported to: /home/user/AI/demo_export.zip"
 echo ""
@@ -156,6 +156,6 @@ echo "└───────────────────────�
 echo ""
 echo "To run more demos:"
 echo "  - python run_pipeline.py <your_fasta> -n 10"
-echo "  - python scripts/dashboard.py --dashboard"
-echo "  - python scripts/dashboard.py --timeline"
+echo "  - python src/agent_a/report/dashboard.py --dashboard"
+echo "  - python src/agent_a/report/dashboard.py --timeline"
 echo ""

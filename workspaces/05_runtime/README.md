@@ -4,10 +4,10 @@
 
 ```bash
 python run_pipeline.py <family.fasta> --out-dir out/     # one family
-python scripts/run_pfam_testset.py --workers 2          # a whole test set
+python src/ops/run_pfam_testset.py --workers 2          # a whole test set
 ```
 
-`run_pipeline.py` → `scripts/pipeline_loop.py::run_pipeline` (the loop) →
+`run_pipeline.py` → `src/agent_a/runtime/pipeline_loop.py::run_pipeline` (the loop) →
 `write_outputs` (the alignment, Agent B's trim, the trees, `decision.json`).
 
 ## The loop
@@ -51,7 +51,7 @@ sweep — it is the evidence the LLM reasons from, in place of a hardcoded rule
 script.  Regenerate it after any refit:
 
 ```bash
-python scripts/gen_workspace_rules.py
+python src/ops/gen_workspace_rules.py
 ```
 
 <!-- BEGIN GENERATED: learned-knowledge -->
@@ -114,7 +114,7 @@ WHAT BALIBASE TAUGHT US  (310 cases: 233 train / 77 dev; SP against the referenc
 
 - the LLM's JSON is validated (`ai_controller._validate_action`): an unknown
   action falls back to `refine`, an unknown tool to `mafft`, the flags are
-  sanitised per tool (`scripts/extra_args.py`), and the metrics it echoes are
+  sanitised per tool (`src/agent_a/core/extra_args.py`), and the metrics it echoes are
   checked against the real ones (a mismatch costs a retry, 3 attempts total)
 - if the LLM fails entirely, the learned policy decides; if that fails too, the
   safe fallback (`accept` when the gap is small, `trim -gappyout` otherwise)

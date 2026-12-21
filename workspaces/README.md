@@ -27,7 +27,7 @@ layers, their paths, the tasks they answer and the entry points.
 2. **Read only that workspace.** Each one is short on purpose (≤ ~120 lines).
 3. **The workspaces are the contract.** If a workspace and the code disagree, the
    code is wrong — fix it, then regenerate the generated blocks
-   (`python scripts/gen_workspace_rules.py`).
+   (`python src/ops/gen_workspace_rules.py`).
 4. **Generated blocks** are marked `<!-- BEGIN GENERATED: … -->` / `<!-- END -->`.
    Never hand-edit inside them; the generator owns them.
 

@@ -22,7 +22,7 @@ Complete map of how this AI works, split into **readable subsets**. Each diagram
 | 🟥 ESM | ESM-2 probe / align / post / analysis |
 | 🟪 batch | Batch build / workers |
 
-Primary files: `run_pipeline.py`, `scripts/pipeline_loop.py`, `scripts/ai_controller.py`, `scripts/extended_metrics.py`, `scripts/rag_retrieve.py`, `scripts/rag_store.py`, `scripts/build_knowledge.py`.
+Primary files: `run_pipeline.py`, `src/agent_a/runtime/pipeline_loop.py`, `src/agent_a/llm/ai_controller.py`, `src/agent_a/core/extended_metrics.py`, `src/agent_a/memory/rag_retrieve.py`, `src/agent_a/memory/rag_store.py`, `src/agent_a/build/build_knowledge.py`.
 
 ---
 
@@ -125,7 +125,7 @@ flowchart TD
 Per-iteration path: metrics → classify → **rules** → **LLM** → **fallback** → **overrides** → action.
 
 > With `--policy bali|learned` the rules+LLM path is replaced/augmented by the
-> learned BAliBASE policy (`scripts/learned_policy.py`) — see **B′** below.
+> learned BAliBASE policy (`src/agent_a/runtime/learned_policy.py`) — see **B′** below.
 > `--policy auto` (default) picks `bali` when `knowledge/bali_policy.json` exists.
 
 ```mermaid
@@ -238,7 +238,7 @@ response JSON
 | LLM exception / timeout / 3 invalid | `gap < 0.15` → **accept** (low conf) |
 | else | **trim `-gappyout`** (low conf) |
 
-### B′ — Learned policy path (`--policy bali|learned`, `scripts/learned_policy.py`)
+### B′ — Learned policy path (`--policy bali|learned`, `src/agent_a/runtime/learned_policy.py`)
 
 Runtime has **no reference → no SP/TC** for novel sequences; decisions use only
 observable metrics (gap/identity/conservation + input features) mapped through
@@ -558,15 +558,15 @@ flowchart TD
 | Diagram | Main files |
 |---------|------------|
 | 0 Big picture | all |
-| A Entry & loop | `run_pipeline.py`, `scripts/pipeline_loop.py` |
+| A Entry & loop | `run_pipeline.py`, `src/agent_a/runtime/pipeline_loop.py` |
 | B Decision engine | `pipeline_loop.py` (rules/overrides), `ai_controller.py`, `llm_core.py` |
 | C Tools | `msa_runner.py`, `muscle_runner.py`, `trimal_runner.py`, `esm_aligner.py`, `convergence.py` |
 | D ESM | `esm_aligner.py`, `esm_analysis.py`, `protein_embeddings.py` |
 | E Knowledge | `rag_store.py`, `rag_retrieve.py`, `rag_context.py`, `rag_advanced.py`, `knowledge_base.py`, `tfidf_sparse.py` |
-| F Batch | `build.sh`, `restartBuild.sh`, `scripts/build_knowledge.py` |
+| F Batch | `build.sh`, `restartBuild.sh`, `src/agent_a/build/build_knowledge.py` |
 | G Reporting | `dashboard.py`, `visualization.py`, `logger.py` |
-| 9 Agent B (trimming) | `agent_b/scripts/{decide,tree_eval,trimmers,esm_trimmer,label_dataset,train}.py`, `agent_b/scripts/trees.py` |
-| 10 Whole pipeline | `benchmark/learn_policy.py`, `agent_b/scripts/*`, `knowledge/*.json` |
+| 9 Agent B (trimming) | `agent_b/scripts/{decide,tree_eval,trimmers,esm_trimmer,label_dataset,train}.py`, `src/agent_b/core/trees.py` |
+| 10 Whole pipeline | `src/benchmark/learn_policy.py`, `agent_b/scripts/*`, `knowledge/*.json` |
 
 Related: [PIPELINE_REPORT.md](PIPELINE_REPORT.md) — the single report for the whole
 pipeline (Agent A + Agent B, every statistic) ·

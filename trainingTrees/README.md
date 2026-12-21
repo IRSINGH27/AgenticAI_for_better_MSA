@@ -16,7 +16,7 @@ gene assignments, plus 17 species proteomes (primary transcripts + full
 proteomes) from which the per-family sequences are assembled.
 
 - local copy: `agent_b/data/` (git-ignored; the upstream tarball is ~340 MB)
-- assembled by `agent_b/scripts/build_training_trees.py` → manifest in
+- assembled by `src/agent_b/training/build_training_trees.py` → manifest in
   `agent_b/reports/build_training_trees.json` / `.md`
 - the trees keep their **own rates** (no rescaling): the pilot therefore covers
   the *ortholog* regime (expected identity 0.13–0.82 across the pilot), **not**

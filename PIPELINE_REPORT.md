@@ -98,7 +98,7 @@ Final tool: `muscle:align` on 70/76 cases, `mafft:--auto` on 6.
 
 | change | effect |
 |---|---|
-| persistent ESM batch worker (`agent_b/scripts/esm_batch.py`; Agent A's equivalent in `benchmark/`) | one model load per shard instead of per row; 22–95 s/row → ~12 s/case |
+| persistent ESM batch worker (`src/benchmark/esm_batch.py`; Agent A's equivalent in `benchmark/`) | one model load per shard instead of per row; 22–95 s/row → ~12 s/case |
 | length-sorted padded embedding batches, adaptive device | GPU only if it fits (a local ollama usually holds 2.9 GB of the 4 GB) |
 | incremental column metrics in `refine_gaps` | BB20008 410 s → 76 s, and the SP delta improved (−0.021 → −0.007) |
 | learning itself | 0.7 s (coordinate search over 310 cases) |
@@ -151,7 +151,7 @@ downgraded to `--auto` · the benchmark harness hid the policy behind
 **Why the composite is weighted and bounded:** both components live in [0,1] and the
 weights sum to 1 → the composite can never exceed 1 (max observed 0.963) and is 0
 only when *both* components are 0 ("perfect match"). The weight was hyper-tuned
-(`agent_b/scripts/tune_composite.py`): swept w ∈ [0.5, 1.0] × {weighted sum,
+(`src/agent_b/training/tune_composite.py`): swept w ∈ [0.5, 1.0] × {weighted sum,
 weighted geometric}, scored by the AUC against the tree outcome.
 
 | form | w | AUC vs tree outcome | lnL-verdict agreement | max composite |
@@ -254,7 +254,7 @@ clustered, so a per-record test would understate the standard errors).
 - GPU: one T600 with 4 GB, shared with a local ollama → ESM-2 falls back to CPU
   (`MSA_ESM_DEVICE`); Agent B's LLM is called with `keep_alive: 0` so it is
   released right after each call, and a finished agent's model is unloaded
-  (`agent_b/scripts/memory.py`)
+  (`src/agent_b/runtime/memory.py`)
 - Local-only data (git-ignored): `agent_b/data/` (Open_Orthobench, 1.1 GB),
   `trainingTrees/` (85 MB of upstream trees), `backups/` (320 MB of KB backups),
   `agent_b/rag_store/` (training records)
@@ -265,24 +265,24 @@ clustered, so a per-record test would understate the standard errors).
 
 ```bash
 # Agent A (frozen)
-python benchmark/sweep.py --stage cheap
-python benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
-python benchmark/cv_policy.py --folds 5 --esm
-python benchmark/evaluate.py --force --oracle --workers 8 --max-steps 4
-python benchmark/order_study.py
-python benchmark/bench_runner.py --dataset bali3 --method all --limit 10
-python benchmark/report.py > report.txt
+python src/benchmark/sweep.py --stage cheap
+python src/benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
+python src/benchmark/cv_policy.py --folds 5 --esm
+python src/benchmark/evaluate.py --force --oracle --workers 8 --max-steps 4
+python src/benchmark/order_study.py
+python src/benchmark/bench_runner.py --dataset bali3 --method all --limit 10
+python src/benchmark/report.py > report.txt
 
 # Agent B
-python agent_b/scripts/run_workflow.py --all     # fetch → assemble → validate →
+python src/agent_b/cli/run_workflow.py --all     # fetch → assemble → validate →
                                                # labels → train → labels-test →
                                                # evaluate → report
-python agent_b/scripts/tune_composite.py --weight 0.8 --form sum
-python agent_b/scripts/relabel.py --weight 0.8 --form sum
-python agent_b/scripts/verify_tools.py
+python src/agent_b/training/tune_composite.py --weight 0.8 --form sum
+python src/agent_b/training/relabel.py --weight 0.8 --form sum
+python src/agent_b/evaluation/verify_tools.py
 
 # tests
-python scripts/test_pipeline.py                  # 121 checks (Agent A)
+python src/agent_a/tests/test_pipeline.py                  # 121 checks (Agent A)
 conda run -n seqTools python -m pytest agent_b/tests -q   # 26 checks (Agent B)
 ```
 
@@ -355,7 +355,7 @@ script).  Details: `BENCHMARK_STATS §9c-bis`.
 ### 8.0c. SABRE: the decision engine on a dataset it never learned from (2026-12-16)
 
 The same 40 SABRE cases, the same scorer, the decision engine against the
-aligners and the learned policy (`benchmark/eval_sabre.py`):
+aligners and the learned policy (`src/benchmark/eval_sabre.py`):
 
 | method | SP | TC | s/case |
 |---|---|---|---|
@@ -377,7 +377,7 @@ Three experiments, all offline on the existing 60-family tree set:
 
 | experiment | result | consequence |
 |---|---|---|
-| **tree-free proxy validation** (`agent_b/scripts/proxy_eval.py`) | six rules (self-consistency, SH-aLRT support retention, 3-seed stability, fixed-topology lnL under the untrimmed tree, RCV, and a proxy-augmented model) all score ≤ 0 on dev; the per-case oracle is **+0.0354** [+0.0212, +0.0543] | **NO-GO**: trimming is learnable only with tree supervision. A new MSA has no generating tree → the runtime answer is `none` **by design** |
+| **tree-free proxy validation** (`src/agent_b/evaluation/proxy_eval.py`) | six rules (self-consistency, SH-aLRT support retention, 3-seed stability, fixed-topology lnL under the untrimmed tree, RCV, and a proxy-augmented model) all score ≤ 0 on dev; the per-case oracle is **+0.0354** [+0.0212, +0.0543] | **NO-GO**: trimming is learnable only with tree supervision. A new MSA has no generating tree → the runtime answer is `none` **by design** |
 | **two-arm comparison** (Agent A's alignment vs the true simulated MSA, 53 families × 2 replicates) | trimming the *more faithful* alignment is worse (bmge −0.1245 vs −0.0662, worse on 35/53 families) and halves the oracle headroom (+0.0144 vs +0.0288) | the trimmers are the problem, not Agent A's alignment: deleting 66–74 % of the columns of a good alignment removes the informative ones |
 | **reachable threshold** (`train.py --tau-objective tree_gain`, out-of-fold calibrated) | the shipped τ objective is symmetric and pushes τ out of reach (τ 0.12–0.15 vs predictions ±0.06 → 1–2 firings in 234 rows); the recalibrated rule fires on 14 % of the test rows and still loses (Δ rec −0.0073) | the promotion bar is not met → **the conservative policy stays shipped**; the recalibrated variant is kept as evidence (`agent_b/reports/phase6_test_evaluation_tree_gain.md`) |
 
@@ -443,16 +443,16 @@ Typical learned trace (BB11001, `--policy learned`):
 ### 3. The learning pipeline
 
 ```bash
-python benchmark/split.py     --dataset bali3       # group split: BB/BBS kept together
-python benchmark/labels.py    --dataset bali3       # class labels (+ oracle, test rows excluded)
-python benchmark/features.py   --dataset bali3       # input features + mafft probe
-python benchmark/sweep.py     --stage cheap         # SP/TC for every action (train+dev only)
-python benchmark/sweep.py     --stage esm --esm-cases 120   # ESM actions (GPU)
-python benchmark/learn_policy.py --dataset bali3 --esm        # -> knowledge/bali_policy.json
-python benchmark/order_study.py                    # where learned predictions may override
-python benchmark/evaluate.py    --workers 8 --oracle           # held-out test, tools actually run
-python benchmark/cv_policy.py    --folds 5 --esm                # overfitting check
-python benchmark/report.py                             # -> report.txt
+python src/benchmark/split.py     --dataset bali3       # group split: BB/BBS kept together
+python src/benchmark/labels.py    --dataset bali3       # class labels (+ oracle, test rows excluded)
+python src/benchmark/features.py   --dataset bali3       # input features + mafft probe
+python src/benchmark/sweep.py     --stage cheap         # SP/TC for every action (train+dev only)
+python src/benchmark/sweep.py     --stage esm --esm-cases 120   # ESM actions (GPU)
+python src/benchmark/learn_policy.py --dataset bali3 --esm        # -> knowledge/bali_policy.json
+python src/benchmark/order_study.py                    # where learned predictions may override
+python src/benchmark/evaluate.py    --workers 8 --oracle           # held-out test, tools actually run
+python src/benchmark/cv_policy.py    --folds 5 --esm                # overfitting check
+python src/benchmark/report.py                             # -> report.txt
 ```
 
 **Split:** train 233 / dev 77 / test 76 cases, group-split so a BBS variant never
@@ -529,7 +529,7 @@ standard `bench.tar.gz` download — 423 cases with published qscore baselines f
 tools (the original SABMark site is dead; the HuggingFace port is pairwise-only and
 cannot feed an MSA pipeline).
 
-It is registered **test-only** in `benchmark/dataset_roles.py`: `split.py`, `sweep.py`
+It is registered **test-only** in `src/benchmark/dataset_roles.py`: `split.py`, `sweep.py`
 and `learn_policy.py` all refuse a test-only dataset, and a regression test asserts
 that no test-only row appears in `sweep.jsonl` / `split.json` / `features.jsonl`, that
 the shipped policy never references it, and that `labels.jsonl` carries no oracle
@@ -564,7 +564,7 @@ oracle (0.9141) shows the headroom the policy does not capture.
 | `features.jsonl` test rows | input features + mafft probe only — no SP/TC |
 | `evaluate.py` on test cases | runs the aligners live; probe metrics from the alignment, SP/TC computed *after* the decision, never fed back |
 
-**Selection overfitting measured directly** (`benchmark/cv_policy.py`, 5-fold CV over
+**Selection overfitting measured directly** (`src/benchmark/cv_policy.py`, 5-fold CV over
 the 310 train+dev cases — fit the thresholds on 4 folds, score the fitted params on
 the held-out fold):
 
@@ -641,7 +641,7 @@ smaller, held-out dev fit is what ships. The flag
 
 | Change | Effect |
 |---|---|
-| Persistent ESM batch worker (`benchmark/esm_batch.py`) — one model load per shard instead of one per row, ESM2 alignment reused for its trim | 22–95 s **per row** → ~12 s per case |
+| Persistent ESM batch worker (`src/benchmark/esm_batch.py`) — one model load per shard instead of one per row, ESM2 alignment reused for its trim | 22–95 s **per row** → ~12 s per case |
 | Length-sorted padded embedding batches (`compute_residue_embeddings`) | one forward pass per batch instead of per sequence |
 | Adaptive device: GPU only if it really fits (a local ollama usually holds ~2.9 GB, so ESM falls back to CPU with an OOM guard) | no more CUDA OOM crashes mid-sweep |
 | Incremental column metrics in `refine_gaps` (only columns a move touches are rescored) | BB20008 410 s → 76 s, and the SP delta vs base improved (−0.021 → −0.007) |
@@ -714,7 +714,7 @@ scored once). Per candidate vs `none`: `bmge_default` −0.0711 [−0.0944, −0
 per-case oracle headroom is **+0.0299** recovery — real headroom, but not
 predictable from the observables (dev AUC 0.53).
 
-Everything runs from one command: `python agent_b/scripts/run_workflow.py --all`
+Everything runs from one command: `python src/agent_b/cli/run_workflow.py --all`
 (fetch → assemble → validate → labels → train → labels-test → evaluate → report),
 staged and resumable, with the test families labelled only after the model is
 frozen. Agent B's branch: `feat/agent-b-trimmer`.
@@ -722,16 +722,16 @@ frozen. Agent B's branch: `feat/agent-b-trimmer`.
 ### 11. Reproduce
 
 ```bash
-python benchmark/split.py --dataset bali3
-python benchmark/features.py --dataset bali3
-python benchmark/sweep.py --stage cheap
-python benchmark/esm_batch.py --dataset bali3 --actions esm_post --cases 120 --warm
-python benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
-python benchmark/order_study.py
-python benchmark/evaluate.py --force --oracle --workers 8 --max-steps 4
-python benchmark/cv_policy.py --folds 5 --esm
-python benchmark/bench_runner.py --dataset bali3 --method all --limit 10
-python benchmark/report.py > report.txt
+python src/benchmark/split.py --dataset bali3
+python src/benchmark/features.py --dataset bali3
+python src/benchmark/sweep.py --stage cheap
+python src/benchmark/esm_batch.py --dataset bali3 --actions esm_post --cases 120 --warm
+python src/benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
+python src/benchmark/order_study.py
+python src/benchmark/evaluate.py --force --oracle --workers 8 --max-steps 4
+python src/benchmark/cv_policy.py --folds 5 --esm
+python src/benchmark/bench_runner.py --dataset bali3 --method all --limit 10
+python src/benchmark/report.py > report.txt
 ```
 
 Runtime check:

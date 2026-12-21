@@ -1,7 +1,7 @@
 # 06 — Tools: the external binaries and the memory policy
 
 Every binary lives in the **`seqTools`** conda environment and is called
-through `agent_b/scripts/env.py::run_tool`.  When the process already runs
+through `src/agent_b/core/env.py::run_tool`.  When the process already runs
 inside that environment the binary is called directly (no `conda run`
 activation overhead — it matters: the pipeline makes thousands of calls).
 
@@ -29,11 +29,11 @@ splits it **50/50 CPU/GPU**.  Consequences:
 - `MSA_ESM_THREADS` / `MSA_TREE_THREADS` cap the heavy passes so the LLM keeps
   its cores; without the caps the LLM's call times out and the pipeline falls
   back to the learned policy
-- `agent_b/scripts/memory.py::free_gpu_for_esm` unloads every resident ollama
+- `src/agent_b/runtime/memory.py::free_gpu_for_esm` unloads every resident ollama
   model before a heavy ESM step
 
 ## The environment
 
 `envs/seqTools.yml` (the tools + scikit-learn 1.9.1 + torch 2.15) and
-`envs/ai.yml` (the ESM stack).  `scripts/config.py` and
-`agent_b/scripts/config.py` hold the paths and the env names.
+`envs/ai.yml` (the ESM stack).  `src/agent_a/core/config.py` and
+`agent_b/src/agent_a/core/config.py` hold the paths and the env names.

@@ -38,7 +38,7 @@ Those two fields are what make the RAG feature block meaningful — without them
 `rag_features()` returns a degenerate all-zero block.
 
 **Agent B's store is written only by the offline labelling workflow**
-(`agent_b/scripts/label_dataset.py`); a runtime run never adds to it.
+(`src/agent_b/training/label_dataset.py`); a runtime run never adds to it.
 
 ## The other arm's store
 

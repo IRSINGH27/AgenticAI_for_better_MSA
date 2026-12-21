@@ -8,7 +8,7 @@
 | `ai` | `envs/ai.yml` | the ESM-2 stack (the larger torch build) |
 
 Everything is invoked as `conda run -n seqTools <tool>` — except when the
-process already runs inside that env, where `agent_b/scripts/env.py` calls the
+process already runs inside that env, where `src/agent_b/core/env.py` calls the
 binary directly (no activation overhead).
 
 ## The runs
@@ -17,12 +17,12 @@ binary directly (no activation overhead).
 |---|---|
 | `python run_pipeline.py <fasta> --out-dir out/` | one family, end to end |
 | `./demo.sh` / `./demo_full.sh` | the scripted demonstration on the bundled test FASTAs |
-| `python scripts/make_pfam_testset.py --n 100 --sample 50` | build the Pfam test set (dedup + sample) |
-| `python scripts/run_pfam_testset.py --workers 2 --timeout 1200` | run the whole test set (2 workers = the right setting: 4 workers makes the LLM prefills contend) |
-| `python scripts/report_pfam_testset.py --baseline` | the report + the `mafft --auto` comparison |
-| `./build.sh --resume` | the knowledge-base batch over the Pfam families (`scripts/build_knowledge.py`) |
-| `python agent_b/scripts/run_workflow.py --all` | the Agent B workflow (fetch → … → report) |
-| `python scripts/gen_workspace_rules.py` | regenerate the learned-knowledge block in `05_runtime` |
+| `python src/ops/make_pfam_testset.py --n 100 --sample 50` | build the Pfam test set (dedup + sample) |
+| `python src/ops/run_pfam_testset.py --workers 2 --timeout 1200` | run the whole test set (2 workers = the right setting: 4 workers makes the LLM prefills contend) |
+| `python src/ops/report_pfam_testset.py --baseline` | the report + the `mafft --auto` comparison |
+| `./build.sh --resume` | the knowledge-base batch over the Pfam families (`src/agent_a/build/build_knowledge.py`) |
+| `python src/agent_b/cli/run_workflow.py --all` | the Agent B workflow (fetch → … → report) |
+| `python src/ops/gen_workspace_rules.py` | regenerate the learned-knowledge block in `05_runtime` |
 
 ## The long runs and their budgets
 

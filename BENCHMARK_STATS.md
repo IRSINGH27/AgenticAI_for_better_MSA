@@ -248,7 +248,7 @@ a different, larger bali3 run: 76 cases across ref11..ref50.)
 
 The same 40 cases, the same scorer, the **decision engine** (llama3 + the
 learned evidence) against the aligners and the learned policy
-(`benchmark/eval_sabre.py` → `benchmark/results/sabre_run/`):
+(`src/benchmark/eval_sabre.py` → `benchmark/results/sabre_run/`):
 
 | method | n | SP | TC | s/case |
 |---|---|---|---|---|
@@ -325,7 +325,7 @@ scorer was cross-checked against).
 
 ### 5.3 Per-case oracle winner counts (sabre, all 423 cases)
 
-Source: `benchmark/labels.py --dataset sabre` output (per-case argmax over the
+Source: `src/benchmark/labels.py --dataset sabre` output (per-case argmax over the
 13 published methods):
 
 | method | cases won |
@@ -433,7 +433,7 @@ Fitted thresholds τ (signal `d_recovery`; rule: trim candidate *c* only when it
 predicted tree delta clears τ_c). Created **2026-12-02 11:44:18**, owner `agent_b`.
 Trained on `trim_observations.jsonl` (`trained` block): **360 records / 4680 rows**,
 **3042 train / 1092 dev** rows, **39 + 14 families**, family-level deterministic
-split (`agent_b/scripts/splits.py`). Model: GBR ensemble,
+split (`src/agent_b/core/splits.py`). Model: GBR ensemble,
 `threshold` 0.5, `use_rag` false, 13 feature names.
 
 Only **6 of 13** candidates have fitted outcome models
@@ -681,7 +681,7 @@ figure is the orthobench-filtered count, not the phase-6 count (see §11).
 ### 9.3 Tool versions
 
 Source: `agent_b/results/tool_versions.txt` (2026-12-01 10:36, env `seqTools`).
-Regenerate: `conda run -n seqTools python agent_b/scripts/verify_tools.py`.
+Regenerate: `conda run -n seqTools python src/agent_b/evaluation/verify_tools.py`.
 
 | tool | version | smoke test |
 |---|---|---|
@@ -781,7 +781,7 @@ used as the modulus over its full interval: `d = (1 − r)/2` → r = +1 → 0,
 r = 0 → 0.5, r = −1 → 1.0 (worst). On the current 60 families `mantel_r`
 never goes negative (0.186 … 0.997), so the labels and every number above are
 unchanged — the fix matters for other data, and it is pinned by a test
-(`agent_b/tests/test_metrics.py`).
+(`src/agent_b/tests/test_metrics.py`).
 
 ---
 
@@ -904,7 +904,7 @@ Reading it honestly:
 
 A pipeline that keeps "the alignment with the lowest gap fraction" looks
 sensible and is wrong.  Measured on the **310 BAliBASE 3 cases** with at least
-two aligner actions (`benchmark/gap_vs_sp.py` → `reports/gap_vs_sp.md`):
+two aligner actions (`src/benchmark/gap_vs_sp.py` → `reports/gap_vs_sp.md`):
 
 | | |
 |---|---|
@@ -983,7 +983,7 @@ were reconciled to phase6_report values on 2026-12-03.
 | `agent_b/reports/phase6_*.md` | — | §6–§7 authoritative Agent B tables |
 | `agent_b/reports/proxy_validation.md` | — | §9b.1 the tree-free proxy verdict (NO-GO) |
 | `agent_b/reports/phase6_test_evaluation_tree_gain.md` | — | §9b.3 the recalibrated rule on the held-out test |
-| `agent_b/scripts/proxy_features.py`, `proxy_eval.py` | — | the tree-free proxies and their evaluation |
+| `src/agent_b/evaluation/proxy_features.py`, `proxy_eval.py` | — | the tree-free proxies and their evaluation |
 | `report.txt` | 152 lines | §4–§5 leaderboard + glossary, plus §FAILED RUNS (16), §DIVERSITY counts, §CORRELATION, §OPTUNA BEST PARAMS |
 
 ---
@@ -992,18 +992,18 @@ were reconciled to phase6_report values on 2026-12-03.
 
 ```bash
 # Agent A held-out
-python benchmark/evaluate.py --workers 4
-python benchmark/cv_policy.py --folds 5 --esm
+python src/benchmark/evaluate.py --workers 4
+python src/benchmark/cv_policy.py --folds 5 --esm
 
 # Leaderboard + every stats section (failed runs, diversity counts,
 # correlations, optuna best params) — env: seqTools (has optuna)
-python benchmark/report.py --corr
+python src/benchmark/report.py --corr
 
 # Optuna pilot study that feeds §10 (10 trials x 6 cases, ~25 min;
 # results/ is git-ignored, its summary lands in report.txt)
-python benchmark/opt_tune.py --sampler random --trials 10 --n-cases 6 --dataset bali3
+python src/benchmark/opt_tune.py --sampler random --trials 10 --n-cases 6 --dataset bali3
 
 # Agent B (full workflow)
-python agent_b/scripts/run_workflow.py --all
+python src/agent_b/cli/run_workflow.py --all
 # or read the committed reports: agent_b/reports/phase6_report.md, phase6_test_evaluation.md
 ```

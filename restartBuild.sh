@@ -33,12 +33,12 @@ if [ -f "$PID_FILE" ]; then
     echo "  killed PID $OLD_PID"
   fi
 fi
-pkill -f "scripts/build_knowledge.py" 2>/dev/null || true
+pkill -f "src/agent_a/build/build_knowledge.py" 2>/dev/null || true
 pkill -f "multiprocessing.spawn" 2>/dev/null || true
 sleep 1
-if pgrep -f "scripts/build_knowledge.py" >/dev/null; then
+if pgrep -f "src/agent_a/build/build_knowledge.py" >/dev/null; then
   echo "  WARNING: build still running:"
-  pgrep -af "scripts/build_knowledge.py" || true
+  pgrep -af "src/agent_a/build/build_knowledge.py" || true
 else
   echo "  batch stopped"
 fi
@@ -95,7 +95,7 @@ if [ -n "$RESUME_FLAG" ]; then
   SMOKE_ARGS+=("$RESUME_FLAG")
 fi
 set +e
-"$PY" scripts/build_knowledge.py "${SMOKE_ARGS[@]}" >"$SMOKE_LOG" 2>&1
+"$PY" src/agent_a/build/build_knowledge.py "${SMOKE_ARGS[@]}" >"$SMOKE_LOG" 2>&1
 SMOKE_RC=$?
 set -e
 OK_N=$(grep -c "OK:" "$SMOKE_LOG" 2>/dev/null || true)
@@ -126,7 +126,7 @@ if [ ${#PASSTHRU[@]} -gt 0 ]; then
   ARGS+=("${PASSTHRU[@]}")
 fi
 
-nohup "$PY" scripts/build_knowledge.py "${ARGS[@]}" >"$LOG_FILE" 2>&1 &
+nohup "$PY" src/agent_a/build/build_knowledge.py "${ARGS[@]}" >"$LOG_FILE" 2>&1 &
 PID=$!
 echo "$PID" >"$PID_FILE"
 echo "$PID" >build.pid

@@ -7,12 +7,12 @@
 | item | location | notes |
 |---|---|---|
 | learned policy | `knowledge/bali_policy.json` | **Agent B must not read it** (import-boundary test) |
-| decision layer | `scripts/learned_policy.py`, `scripts/pipeline_loop.py` | forbidden imports for Agent B |
-| LLM client | `scripts/llm_core.py` (ollama, `llama3`) | Agent B has its own client/model |
+| decision layer | `src/agent_a/runtime/learned_policy.py`, `src/agent_a/runtime/pipeline_loop.py` | forbidden imports for Agent B |
+| LLM client | `src/agent_a/llm/llm_core.py` (ollama, `llama3`) | Agent B has its own client/model |
 | RAG store | `knowledge/*.toon.gz` + `tfidf_index.npz` | Agent B has its own store |
 | aligner binaries | `seqTools` env (mafft 7.526, muscle 5.3, trimal) | shared, read-only |
-| dataset roles | `benchmark/dataset_roles.py` | `TEST_ONLY_DATASETS = {"sabre"}` — Agent B reuses the convention |
-| SP/TC scorer | `benchmark/sp_tc.py` | reference implementation (not needed by Agent B) |
+| dataset roles | `src/benchmark/dataset_roles.py` | `TEST_ONLY_DATASETS = {"sabre"}` — Agent B reuses the convention |
+| SP/TC scorer | `src/benchmark/sp_tc.py` | reference implementation (not needed by Agent B) |
 
 Agent A's exported handoff for the trimmer (measured, not re-derived):
 `knowledge/bali_policy.json` → `trim.candidates` (per base × strategy SP deltas)
@@ -35,7 +35,7 @@ and `esm` (band tables). Agent B may use these as a prior but learns its own.
 | pytest | 9.2.0 | OK |
 
 Versions are recorded in `agent_b/results/tool_versions.txt` (regenerate with
-`conda run -n seqTools python agent_b/scripts/verify_tools.py`).
+`conda run -n seqTools python src/agent_b/evaluation/verify_tools.py`).
 
 ## 3. Flag findings (do not guess flags — the brief's rule paid off)
 
@@ -63,7 +63,7 @@ Versions are recorded in `agent_b/results/tool_versions.txt` (regenerate with
 
 - Agent A is finished → its `llama3` stays unloaded (`ollama stop llama3`).
 - Agent B's LLM is `qwen3.5:4b` with `keep_alive: 0` → released after every call,
-  so ESM-2 can use the GPU in between (`agent_b/scripts/memory.py`).
+  so ESM-2 can use the GPU in between (`src/agent_b/runtime/memory.py`).
 - `ollama ps` confirms idle models are released automatically.
 
 ## 5. IQ-TREE scoring design

@@ -208,12 +208,12 @@ python run_pipeline.py input.fasta --policy heuristic   # original rules -> LLM
 ./build.sh                    # wipe knowledge/+logs/ then full batch (PID → logs/batch_knowledge.pid)
 ./build.sh --resume           # keep KB, resume
 ./build.sh --limit 50         # extra args pass through
-python scripts/build_knowledge.py --dry-run --limit 50
+python src/agent_a/build/build_knowledge.py --dry-run --limit 50
 
 # Dashboard
-python scripts/dashboard.py stats
-python scripts/dashboard.py knowledge
-python scripts/dashboard.py search "your query"
+python src/agent_a/report/dashboard.py stats
+python src/agent_a/report/dashboard.py knowledge
+python src/agent_a/report/dashboard.py search "your query"
 ```
 
 ## Portable Drive Setup
@@ -224,7 +224,7 @@ The project can run from a portable drive on any machine:
 
 | Item | Size | Notes |
 |------|------|-------|
-| `scripts/` | ~1MB | All code (path-independent) |
+| `src/` | ~1MB | All code, by technical layer (Agent A, Agent B, the harness, the ops tools, the shared layer) |
 | `data/pfam/families/` | ~11GB | 30,007 family files |
 | `models/` | ~2.5GB | ESM-2 model |
 | `envs/` | ~10KB | Conda YAML files |
@@ -255,29 +255,31 @@ python run_pipeline.py input.fasta -n 10
 ```
 AI/
 ├── run_pipeline.py              # Main entry point
-├── scripts/
-│   ├── config.py                # Shared constants (CONDA_ENV, paths)
-│   ├── pipeline_loop.py         # Iterative pipeline orchestrator
-│   ├── ai_controller.py         # LLM decision engine
-│   ├── msa_runner.py            # MAFFT runner
-│   ├── muscle_runner.py         # MUSCLE runner
-│   ├── esm_aligner.py           # ESM-2 alignment (NW + star)
-│   ├── protein_embeddings.py    # ESM-2 embedding computation
-│   ├── extended_metrics.py      # 14 metrics including Hill numbers
-│   ├── esm_analysis.py          # ESM probability/conservation post-analysis
-│   ├── rag_retrieve.py          # Warm start & knowledge retrieval (gzip subprocess)
-│   ├── rag_store.py             # Knowledge base storage (gzip subprocess append)
-│   ├── toon_format.py           # TOON encoder/decoder
-│   ├── tfidf_sparse.py          # Sparse TF-IDF index
-│   ├── embeddings.py            # TF-IDF embeddings
-│   ├── convergence.py           # Convergence detection
-│   ├── llm_core.py              # Ollama LLM interface
-│   ├── build_knowledge.py       # Batch KB builder (safe, signal handling)
-│   ├── pfamSep.py               # Pfam FASTA splitter
-│   ├── dashboard.py             # CLI dashboard tool
-│   ├── format_tools.py          # Storage inspection commands
-│   ├── clean_kb.py              # Knowledge base cleanup tool
-│   └── test_pipeline.py         # 22 tests
+├── src/                             # the code, by technical layer
+│   ├── shared/                      # the ESM layer + the workspace loader
+│   │   ├── protein_embeddings.py    # ESM-2 embedding computation
+│   │   ├── agent_a_shared.py       # the shared utility bridge
+│   │   └── workspace.py            # the workspace loader (the prompt reads one)
+│   ├── agent_a/                    # the aligner chooser
+│   │   ├── core/                   # config, metrics, features, convergence, logger
+│   │   ├── llm/                    # ai_controller, llm_core
+│   │   ├── memory/                 # the knowledge base (rag_*, toon, tfidf, embeddings)
+│   │   ├── align/                  # msa/muscle/esm/trimal runners, tree_runner, esm_analysis
+│   │   ├── runtime/                # pipeline_loop, learned_policy
+│   │   ├── build/                  # build_knowledge, clean_kb, pfamSep
+│   │   ├── report/                 # dashboard, visualization, feedback_system
+│   │   └── tests/                  # test_pipeline (126 checks)
+│   ├── agent_b/                    # the trimmer
+│   │   ├── core/                   # config, env, features, tree_eval, trimmers, trees, simulate
+│   │   ├── runtime/                # decide, rag, llm_client, memory, esm_trimmer
+│   │   ├── training/               # build_training_trees, label_dataset, train, thresholds
+│   │   ├── evaluation/             # evaluate_holdout, report, proxy_*, phase1_validate
+│   │   ├── cli/                    # run_workflow
+│   │   └── tests/                  # 33 pytest checks
+│   ├── benchmark/                  # the Agent A harness (sweep, split, learn_policy, ...)
+│   └── ops/                        # the repo-level tools (the Pfam test set, the reports)
+├── workspaces/                     # one markdown workspace per layer + index.yaml
+
 ├── envs/
 │   ├── seqTools.yml             # Conda env for alignment tools
 │   └── ai.yml                   # Conda env for Python deps
@@ -291,10 +293,9 @@ AI/
 │   ├── models--facebook--esm2_t33_650M_UR50D/  # ESM-2 650M model
 │   └── README.txt               # Model placement instructions
 ├── logs/                        # Build logs and experiment logs
-├── trash/                       # Deprecated scripts
 ├── setup.sh                     # Linux/Mac setup script
 ├── setup.bat                    # Windows setup script
-├── FlowChart.md                 # Full system flowcharts (Mermaid, 8 diagrams)
+├── FlowChart.md                 # Full system flowcharts (Mermaid, 11 diagrams)
 ├── ALIGNMENT_SCORING.md         # Good/bad alignment scoring (Hill, Shannon, thresholds)
 ├── ContactPairMapping.md        # Contact-pair mapping ideas (protect contact regions from trim)
 ├── FutureUpdates.md             # Implementation roadmap
@@ -309,10 +310,10 @@ AI/
 | **[SLIDE_DIAGRAMS.md](SLIDE_DIAGRAMS.md)** | **Slide-ready mermaid diagrams** — the pipeline (Agent A, 4 policy modes), the learning loop (both agents), and the trimmer at runtime (Agent B) |
 | **[workspaces/](workspaces/README.md)** | **the agent's map** — the repository by technical layer, one compact markdown workspace per layer, and `index.yaml` (the machine-readable map: task → workspace). The decision engine reads its context from `workspaces/05_runtime/` instead of a hardcoded rule script |
 | **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)** | **All benchmark statistics in one place** — held-out test, 5-fold CV, full leaderboard columns, SABRE cross-check, Agent B inferential tables, composite sweep, tree validation, not-run items, resolved contradictions, raw-artifact index |
-| [FlowChart.md](FlowChart.md) | **How the AI works end-to-end** — 8 Mermaid diagrams: big picture, loop, decision engine (rules → LLM → overrides), tools, ESM, knowledge/RAG, batch build, reporting |
+| [FlowChart.md](FlowChart.md) | **How the AI works end-to-end** — 11 Mermaid diagrams: big picture, loop, decision engine (rules → LLM → overrides), tools, ESM, knowledge/RAG, batch build, reporting |
 | [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | Good vs bad scoring: gap fraction, Shannon conservation, Hill q0/q1/q2, thresholds |
 | [ContactPairMapping.md](ContactPairMapping.md) | Ideas for contact-pair maps (MI / ESM attention) to protect contact regions from trimming |
-| [benchmark/README.md](benchmark/README.md) | **BAliBASE benchmark harness** — SP/TC scoring, baselines, Optuna tuning, learned-policy plan |
+| [src/benchmark/README.md](src/benchmark/README.md) | **BAliBASE benchmark harness** — SP/TC scoring, baselines, Optuna tuning, learned-policy plan |
 | **[PIPELINE_REPORT.md](PIPELINE_REPORT.md)** | **The single narrative for the whole pipeline** — both agents, methods, the metric reference, open items (numbers: BENCHMARK_STATS.md) |
 | [HANDOFF.md](HANDOFF.md) | Complete project handoff / architecture reference |
 | [FutureUpdates.md](FutureUpdates.md) | Roadmap |
@@ -342,9 +343,9 @@ Full decision flow (rules, LLM, overrides) is diagrammed in [FlowChart.md](FlowC
 Scores the pipeline against reference alignments instead of internal heuristics (gap/Hill only):
 
 ```bash
-conda run -n bench python benchmark/bench_runner.py --dataset bali3 --method all --resume
-conda run -n bench python benchmark/report.py --corr    # leaderboard + glossary + best result
-conda run -n bench python benchmark/opt_tune.py --sampler tpe --trials 30 --resume
+conda run -n bench python src/benchmark/bench_runner.py --dataset bali3 --method all --resume
+conda run -n bench python src/benchmark/report.py --corr    # leaderboard + glossary + best result
+conda run -n bench python src/benchmark/opt_tune.py --sampler tpe --trials 30 --resume
 ```
 
 - **Datasets**: BAliBASE v3, PREFAB4, OXBench, SABRE (Edgar bench bundle) + `qscore/` reference scores from 13 published aligners (oracle baseline)
@@ -358,13 +359,13 @@ the sweep's ground truth is spent once, at training time, on a policy of
 observable rules:
 
 ```bash
-python benchmark/split.py --dataset bali3          # group split (BB/BBS kept together)
-python benchmark/features.py                       # input features + mafft probe
-python benchmark/sweep.py --stage cheap            # SP/TC for every action, train+dev only
-python benchmark/learn_policy.py --dataset bali3   # -> knowledge/bali_policy.json
-python benchmark/order_study.py                    # where learned predictions may override
-python benchmark/evaluate.py --workers 4           # held-out test split, actually runs tools
-python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
+python src/benchmark/split.py --dataset bali3          # group split (BB/BBS kept together)
+python src/benchmark/features.py                       # input features + mafft probe
+python src/benchmark/sweep.py --stage cheap            # SP/TC for every action, train+dev only
+python src/benchmark/learn_policy.py --dataset bali3   # -> knowledge/bali_policy.json
+python src/benchmark/order_study.py                    # where learned predictions may override
+python src/benchmark/evaluate.py --workers 4           # held-out test split, actually runs tools
+python src/benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
 ```
 
 - **Policy contents**: class action table (ref11..ref50 → best tool/strategy),
@@ -406,29 +407,29 @@ python benchmark/evaluate.py --oracle --workers 4  # + per-case ceiling (slow)
 
 ## Agent B — trimming decision (separate agent, separate env)
 
-Agent A (this repo's `scripts/` + `knowledge/bali_policy.json`) is **frozen**: it is an
+Agent A (this repo's `src/agent_a/` + `knowledge/bali_policy.json`) is **frozen**: it is an
 aligner-chooser that selects the best tool + parameters and produces one alignment
 (probe → select → run → accept). Trimming and ESM refinement moved to **Agent B**,
 which lives in its own package and its own environment.
 
 | | Agent A (frozen) | Agent B |
 |---|---|---|
-| package | `scripts/`, `knowledge/bali_policy.json` | `agent_b/`, `knowledge/sim_trim_policy.json` |
+| package | `src/agent_a/`, `knowledge/bali_policy.json` | `src/agent_b/`, `knowledge/sim_trim_policy.json` |
 | decision | tool + parameters for one alignment | `none` / `trimal_gappyout` / `trimal_automated1` / `bmge_default` / `esm_trim` |
 | env | AI env (ESM) + `seqTools` (aligners) | `seqTools` (all tools: IQ-TREE 2, BMGE, trimAl, DendroPy, scikit-learn, torch/transformers) |
 | LLM | ollama `llama3` (bali mode) | ollama `qwen3.5:4b`, own client, `keep_alive: 0` (unloads after each call) |
 | RAG | `knowledge/*.toon.gz` + TF-IDF | `agent_b/rag_store/trim_observations.jsonl` (train families only) |
-| import rule | — | may import only `protein_embeddings` / `extended_metrics` / `feature_extract`; **never** Agent A's decision layer, never Agent A's policy file (enforced by `agent_b/tests/test_import_boundary.py`) |
+| import rule | — | may import only `protein_embeddings` / `extended_metrics` / `feature_extract`; **never** Agent A's decision layer, never Agent A's policy file (enforced by `src/agent_b/tests/test_import_boundary.py`) |
 
 ```bash
 # Agent B tool verification (writes agent_b/results/tool_versions.txt)
-conda run -n seqTools python agent_b/scripts/verify_tools.py
+conda run -n seqTools python src/agent_b/evaluation/verify_tools.py
 
 # Agent B tests (column-subset, import boundary, do-nothing, split leakage)
 conda run -n seqTools python -m pytest agent_b/tests -q
 
 # Agent A (unchanged, frozen)
-python benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
+python src/benchmark/learn_policy.py --dataset bali3 --esm --thresholds-split dev
 python run_pipeline.py --policy learned <input.fasta>
 ```
 
@@ -468,7 +469,7 @@ The `build_knowledge.py` script safely processes Pfam families to populate the k
 
 ```bash
 # Preview what would be processed
-python scripts/build_knowledge.py --dry-run --limit 100
+python src/agent_a/build/build_knowledge.py --dry-run --limit 100
 
 # Fresh full build (wipes knowledge/+logs/, records PID)
 ./build.sh

@@ -43,7 +43,7 @@ benchmark/
 - **TC** = fully correct columns / total reference columns
 - Unit test on a hand-made tiny case (known SP/TC)
 
-### 2. Our metrics (same as production KB) — reuse `scripts/extended_metrics.py`
+### 2. Our metrics (same as production KB) — reuse `src/agent_a/core/extended_metrics.py`
 - `compute_extended_metrics()` imported via `sys.path` — always in sync with production
 - Per alignment: `gap_fraction`, internal `sp_score`, `cs_score`, Shannon
   `conservation`, `gap_distribution`, `identity`, `hill_q0/q1/q2_avg`,
@@ -61,7 +61,7 @@ iterations, runtime_s, experiment_id, timestamp
 - Input: dataset dir (unaligned FASTA + reference alignment pairs)
 - Per case: unaligned FASTA → one of {pipeline, mafft, muscle} → score SP/TC + our metrics
 - Per-case timeout (default 120s), checkpoint JSONL (resume-safe, `--resume`)
-- **KB isolation**: `scripts/config.py` respects env vars
+- **KB isolation**: `src/agent_a/core/config.py` respects env vars
   `MSA_KNOWLEDGE_DIR` / `MSA_LOGS_DIR` (default behavior unchanged);
   bench points them at `benchmark/data/kb/` so tuning never pollutes the real KB
 - CLI: `--dataset balibase --method pipeline|mafft|muscle|all --limit N --resume`
@@ -109,7 +109,7 @@ iterations, runtime_s, experiment_id, timestamp
 
 ## Execution order
 
-1. Patch `scripts/config.py` (env-var override, 3 lines)
+1. Patch `src/agent_a/core/config.py` (env-var override, 3 lines)
 2. Write `benchmark/` files
 3. Run `bash benchmark/setup.sh` → env + data + smoke test
 4. Report smoke results → commit + push

@@ -63,7 +63,8 @@ WORKSTATION_*
 LINKEDIN_POST.md
 
 # Benchmark (data/ auto-ignored; results are regenerable outputs)
-benchmark/results/
+src/benchmark/results/
+src/benchmark/data/
 
 # OS files
 .DS_Store

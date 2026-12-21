@@ -2,7 +2,7 @@
 
 How the MSA pipeline decides whether an alignment is **good**, **moderate**, or **bad** — using gap fraction, Shannon entropy / conservation, Hill numbers (q0/q1/q2), Sum-of-Pairs, identity, and related parameters.
 
-All formulas and thresholds below match the code (primary sources: `scripts/extended_metrics.py`, `scripts/pipeline_loop.py`, `scripts/ai_controller.py`, `scripts/rag_store.py`, `scripts/esm_analysis.py`).
+All formulas and thresholds below match the code (primary sources: `src/agent_a/core/extended_metrics.py`, `src/agent_a/runtime/pipeline_loop.py`, `src/agent_a/llm/ai_controller.py`, `src/agent_a/memory/rag_store.py`, `src/agent_a/align/esm_analysis.py`).
 
 ---
 
@@ -329,19 +329,19 @@ Typical pattern for `high_gap_fraction`:
 
 | Concern | File | Lines (approx.) |
 |---------|------|-----------------|
-| Hill q0/q1/q2, problematic cols | `scripts/extended_metrics.py` | 28–123 |
-| SP / CS / conservation / identity / gap_distribution | `scripts/extended_metrics.py` | 126–265 |
-| Aggregate 14 metrics | `scripts/extended_metrics.py` | 268–295 |
-| Rule accept / switch / trim | `scripts/pipeline_loop.py` | 73–119 |
-| Live problem classify | `scripts/pipeline_loop.py` | 122–135 |
-| Bad-alignment override | `scripts/pipeline_loop.py` | 315–341 |
-| LLM prompt ideals + rules 1–8 | `scripts/ai_controller.py` | 46–103 |
-| Store problem type + outcome | `scripts/rag_store.py` | 13–30 |
-| RAG problem-type fallback | `scripts/rag_context.py` | 12–18 |
-| ESM vs Hill, misaligned cols | `scripts/esm_analysis.py` | 81–133 |
-| ESM residue entropy/conservation | `scripts/protein_embeddings.py` | 79, 124–136 |
-| Instability / convergence | `scripts/convergence.py` | 22–39 |
-| Dashboard problem ordering | `scripts/visualization.py` | 13, 119 |
+| Hill q0/q1/q2, problematic cols | `src/agent_a/core/extended_metrics.py` | 28–123 |
+| SP / CS / conservation / identity / gap_distribution | `src/agent_a/core/extended_metrics.py` | 126–265 |
+| Aggregate 14 metrics | `src/agent_a/core/extended_metrics.py` | 268–295 |
+| Rule accept / switch / trim | `src/agent_a/runtime/pipeline_loop.py` | 73–119 |
+| Live problem classify | `src/agent_a/runtime/pipeline_loop.py` | 122–135 |
+| Bad-alignment override | `src/agent_a/runtime/pipeline_loop.py` | 315–341 |
+| LLM prompt ideals + rules 1–8 | `src/agent_a/llm/ai_controller.py` | 46–103 |
+| Store problem type + outcome | `src/agent_a/memory/rag_store.py` | 13–30 |
+| RAG problem-type fallback | `src/agent_a/memory/rag_context.py` | 12–18 |
+| ESM vs Hill, misaligned cols | `src/agent_a/align/esm_analysis.py` | 81–133 |
+| ESM residue entropy/conservation | `src/shared/protein_embeddings.py` | 79, 124–136 |
+| Instability / convergence | `src/agent_a/core/convergence.py` | 22–39 |
+| Dashboard problem ordering | `src/agent_a/report/visualization.py` | 13, 119 |
 
 ---
 

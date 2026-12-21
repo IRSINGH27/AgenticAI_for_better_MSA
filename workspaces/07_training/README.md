@@ -5,9 +5,9 @@ Both run **offline** and produce a tracked policy; the runtime only reads it.
 ## Agent A — the policy from reference alignments (BAliBASE)
 
 ```bash
-python benchmark/sweep.py --dataset bali3        # every action x every case -> SP/TC
-python benchmark/split.py --dataset bali3        # 233 train / 77 dev / 76 test (group-aware)
-python benchmark/learn_policy.py --dataset bali3 # -> knowledge/bali_policy.json
+python src/benchmark/sweep.py --dataset bali3        # every action x every case -> SP/TC
+python src/benchmark/split.py --dataset bali3        # 233 train / 77 dev / 76 test (group-aware)
+python src/benchmark/learn_policy.py --dataset bali3 # -> knowledge/bali_policy.json
 ```
 
 - the **sweep** scores every action on every train+dev case (5 843 rows) → the
@@ -19,13 +19,13 @@ python benchmark/learn_policy.py --dataset bali3 # -> knowledge/bali_policy.json
   `PARAM_GRID`, scored by the mean SP on **dev**)
 - the signal and the cost weighting are chosen on **dev**; the **test** cases
   are scored once, at the end
-- `benchmark/tune_composite.py` tunes the scorer's weight; `benchmark/opt_tune.py`
-  tunes the ESM parameters (Optuna); `benchmark/report.py` writes the leaderboard
+- `benchmark/tune_composite.py` tunes the scorer's weight; `src/benchmark/opt_tune.py`
+  tunes the ESM parameters (Optuna); `src/benchmark/report.py` writes the leaderboard
 
 ## Agent B — the trimmer from real trees (Open_Orthobench)
 
 ```bash
-python agent_b/scripts/run_workflow.py --all
+python src/agent_b/cli/run_workflow.py --all
 # fetch -> assemble -> validate -> labels -> train -> labels-test -> evaluate -> report
 ```
 
@@ -44,7 +44,7 @@ python agent_b/scripts/run_workflow.py --all
 
 ## The measurement that decides what is learnable
 
-`agent_b/scripts/proxy_eval.py` asks whether anything predicts the trim outcome
+`src/agent_b/evaluation/proxy_eval.py` asks whether anything predicts the trim outcome
 **without a generating tree** (a new MSA has none) — the proxies are the
 self-consistency with the untrimmed topology, the SH-aLRT support retention,
 the 3-seed topology stability, the fixed-topology log-likelihood under the

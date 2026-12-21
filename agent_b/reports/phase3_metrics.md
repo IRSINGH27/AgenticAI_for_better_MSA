@@ -66,7 +66,7 @@ the baseline composite:
 
 ## 4. What the tests check
 
-`agent_b/tests/test_metrics.py`
+`src/agent_b/tests/test_metrics.py`
 
 - identical trees → nRF 0, d_mantel 0, composite 0, composite_strict 0, ARI 1,
   recovery 1

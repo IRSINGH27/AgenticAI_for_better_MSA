@@ -33,7 +33,7 @@ conda run -n bench python report.py --corr
 | Group | Metrics | Source |
 |-------|---------|--------|
 | Ground truth | **SP**, **TC** vs reference | `sp_tc.py` (lowercase ref regions masked, qscore-style) |
-| Our production metrics | `gap_fraction`, `sp_score`, `cs_score`, Shannon `conservation`, `gap_distribution`, `identity`, `hill_q0/q1/q2`… | `scripts/extended_metrics.py` (same code as the KB) |
+| Our production metrics | `gap_fraction`, `sp_score`, `cs_score`, Shannon `conservation`, `gap_distribution`, `identity`, `hill_q0/q1/q2`… | `src/agent_a/core/extended_metrics.py` (same code as the KB) |
 
 ## Layout
 

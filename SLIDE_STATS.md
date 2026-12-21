@@ -143,7 +143,7 @@ and the best alignment has ~**9×** the gap of the worst-looking one (0.385 vs
 
 → No slide may say "lower gap = better alignment", and no component may pick
 an alignment by the gap. The arbiter is the learned policy (`04_models`).
-Source: `benchmark/gap_vs_sp.py` → `reports/gap_vs_sp.md`.
+Source: `src/benchmark/gap_vs_sp.py` → `reports/gap_vs_sp.md`.
 
 ### B6. Metric set
 

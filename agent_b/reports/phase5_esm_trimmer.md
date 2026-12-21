@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-01 · **Status:** implemented + validated · **Learned importance:** still provisional (Phase 6)
 
-## 1. The trimmer (`agent_b/scripts/esm_trimmer.py`)
+## 1. The trimmer (`src/agent_b/runtime/esm_trimmer.py`)
 
 Scheme as specified in the brief:
 
@@ -27,7 +27,7 @@ Column deletion only — the output is a column subset (guaranteed and tested).
 
 ## 2. Validation on real data — BAliBASE core-block membership
 
-`agent_b/scripts/validate_esm_trim.py` aligns the case with MAFFT (Agent A's
+`src/agent_b/evaluation/verify_tools.py` aligns the case with MAFFT (Agent A's
 default tool), maps alignment columns → reference columns with the SP/TC
 scorer's residue anchoring, and counts how many deleted columns were **core**
 (lowercase in the BAliBASE reference) versus non-core.

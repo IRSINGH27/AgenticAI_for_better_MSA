@@ -3,7 +3,7 @@
 ## The tests
 
 ```bash
-python scripts/test_pipeline.py                    # Agent A: 122 checks
+python src/agent_a/tests/test_pipeline.py                    # Agent A: 122 checks
 python -m pytest agent_b/tests -q                  # Agent B: 33 passed, 1 skipped
 ```
 
@@ -16,12 +16,12 @@ Mantel) and the threshold objectives.
 
 | harness | what it measures |
 |---|---|
-| `benchmark/evaluate.py` | the held-out BAliBASE test (76 cases): SP, TC, the win/tie/loss, the oracle, the regret |
-| `benchmark/cv_policy.py` | the 5-fold CV of the threshold selection (the overfitting gap) |
-| `benchmark/report.py` → `report.txt` | the full leaderboard + the failed runs + the correlations + the Optuna best params |
-| `agent_b/scripts/evaluate_holdout.py` | the held-out tree families (7): the trim rate, the Δ recovery with the cluster-bootstrap CI, the Wilcoxon test, the MDD |
-| `agent_b/scripts/proxy_eval.py` | the tree-free proxy validation (the NO-GO verdict) |
-| `scripts/report_pfam_testset.py` | the 100-family Pfam run: the per-family table, the tool mix, the transfer comparison against `mafft --auto` |
+| `src/benchmark/evaluate.py` | the held-out BAliBASE test (76 cases): SP, TC, the win/tie/loss, the oracle, the regret |
+| `src/benchmark/cv_policy.py` | the 5-fold CV of the threshold selection (the overfitting gap) |
+| `src/benchmark/report.py` → `report.txt` | the full leaderboard + the failed runs + the correlations + the Optuna best params |
+| `src/agent_b/evaluation/evaluate_holdout.py` | the held-out tree families (7): the trim rate, the Δ recovery with the cluster-bootstrap CI, the Wilcoxon test, the MDD |
+| `src/agent_b/evaluation/proxy_eval.py` | the tree-free proxy validation (the NO-GO verdict) |
+| `src/ops/report_pfam_testset.py` | the 100-family Pfam run: the per-family table, the tool mix, the transfer comparison against `mafft --auto` |
 
 ## The reports (tracked)
 

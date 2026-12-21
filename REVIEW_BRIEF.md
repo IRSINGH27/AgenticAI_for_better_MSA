@@ -30,7 +30,7 @@ it on a test split that never entered the training data.
 |---|---|---|
 | Learned policy vs `mafft --auto`, held-out test (76 cases) | SP 0.9040 vs 0.8956 (+0.0084), TC 0.6452 vs 0.618, W/T/L 40/8/28 | `benchmark/results/evaluate.json` |
 | Oracle ceiling / regret | 0.9141 / 0.0102 | same (`--oracle`) |
-| Selection overfitting (5-fold CV of the threshold search) | in-sample 0.8847 vs held-out 0.8845 → gap **+0.0001** | `benchmark/cv_policy.py` |
+| Selection overfitting (5-fold CV of the threshold search) | in-sample 0.8847 vs held-out 0.8845 → gap **+0.0001** | `src/benchmark/cv_policy.py` |
 | Leakage | 0 of 76 test cases in `sweep.jsonl`; no oracle fields for test cases in `labels.jsonl` | audit in §5 |
 | **SABRE (dataset never used in learning)** | policy SP 0.740 / TC 0.552 = **exactly MUSCLE**; mafft 0.736 / 0.539 | `report.txt`, §6 |
 | Benchmark (bali3, 10 cases) | learned pipeline SP 0.728 / TC 0.529 vs previous pipeline 0.145 / 0.034 | `report.txt` |
@@ -41,35 +41,35 @@ it on a test split that never entered the training data.
 
 ```
 run_pipeline.py                 CLI: --policy {auto,heuristic,bali,learned}
-  └─ scripts/pipeline_loop.py   run_pipeline()  (L151)  <- the loop
-       ├─ scripts/ai_controller.py     LLM call (only in bali/heuristic mode)
-       ├─ scripts/learned_policy.py    the learned decision layer
+  └─ src/agent_a/runtime/pipeline_loop.py   run_pipeline()  (L151)  <- the loop
+       ├─ src/agent_a/llm/ai_controller.py     LLM call (only in bali/heuristic mode)
+       ├─ src/agent_a/runtime/learned_policy.py    the learned decision layer
        │    load_policy()        L36   reads MSA_BALI_POLICY or KNOWLEDGE_DIR/bali_policy.json
        │    policy_action()      L182  <- the SELECTION (tool + parameters), no LLM, no truth
        │    policy_block()        L127  <- policy -> LLM prompt (bali mode)
        │    classify_sequence_type() L77 / predict_action() L86  (trees)
        │    policy_thresholds()   L105  class_action() L110
-       ├─ scripts/extra_args.py        shared extra-args sanitiser (LLM + learned paths)
-       ├─ scripts/esm_analysis.py     refine_gaps() L225, run_esm_analysis() L466
-       ├─ scripts/protein_embeddings.py  compute_residue_embeddings() L193 (ESM-2)
-       └─ scripts/feature_extract.py    FEATURE_KEYS L14, PROBE_KEYS L21
-              └─ scripts/extended_metrics.py   compute_extended_metrics (gap/identity/hill)
+       ├─ src/agent_a/core/extra_args.py        shared extra-args sanitiser (LLM + learned paths)
+       ├─ src/agent_a/align/esm_analysis.py     refine_gaps() L225, run_esm_analysis() L466
+       ├─ src/shared/protein_embeddings.py  compute_residue_embeddings() L193 (ESM-2)
+       └─ src/agent_a/core/feature_extract.py    FEATURE_KEYS L14, PROBE_KEYS L21
+              └─ src/agent_a/core/extended_metrics.py   compute_extended_metrics (gap/identity/hill)
 
-benchmark/split.py        group split (BB/BBS together) -> results/split.json
-benchmark/labels.py       class labels + qscore oracle (test rows carry NO oracle now)
-benchmark/features.py     input features + mafft probe -> results/features.jsonl
-benchmark/sweep.py        run every action, score SP/TC -> results/sweep.jsonl (train+dev only)
-benchmark/esm_batch.py    persistent ESM worker (one model load per shard, reuses esm2 aln)
-benchmark/learn_policy.py coordinate search (L216) + class table (L100) + trees (L274)
+src/benchmark/split.py        group split (BB/BBS together) -> results/split.json
+src/benchmark/labels.py       class labels + qscore oracle (test rows carry NO oracle now)
+src/benchmark/features.py     input features + mafft probe -> results/features.jsonl
+src/benchmark/sweep.py        run every action, score SP/TC -> results/sweep.jsonl (train+dev only)
+src/benchmark/esm_batch.py    persistent ESM worker (one model load per shard, reuses esm2 aln)
+src/benchmark/learn_policy.py coordinate search (L216) + class table (L100) + trees (L274)
                          + esm band stats (L297) -> knowledge/bali_policy.json
-benchmark/order_study.py  which learned layer may override the thresholds
-benchmark/evaluate.py     held-out test harness (actually RUNS the tools) + oracle
-benchmark/cv_policy.py    5-fold CV of the threshold selection (overfitting check)
-benchmark/dataset_roles.py   TEST_ONLY_DATASETS (sabre) — a test-only dataset can
+src/benchmark/order_study.py  which learned layer may override the thresholds
+src/benchmark/evaluate.py     held-out test harness (actually RUNS the tools) + oracle
+src/benchmark/cv_policy.py    5-fold CV of the threshold selection (overfitting check)
+src/benchmark/dataset_roles.py   TEST_ONLY_DATASETS (sabre) — a test-only dataset can
                              never be split, swept or learned from
-benchmark/bench_runner.py benchmark harness (mafft / muscle / pipeline variants)
-benchmark/report.py       renders report.txt
-benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
+src/benchmark/bench_runner.py benchmark harness (mafft / muscle / pipeline variants)
+src/benchmark/report.py       renders report.txt
+src/benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
 ```
 
 ### The learning artifact (`knowledge/bali_policy.json`)
@@ -96,7 +96,7 @@ benchmark/sp_tc.py        SP/TC scorer (Q-score, TC), self-test at L167
 }
 ```
 
-### The runtime decision (`scripts/learned_policy.py:182`, `policy_action`)
+### The runtime decision (`src/agent_a/runtime/learned_policy.py:182`, `policy_action`)
 
 The agent is an **aligner-chooser**: it selects one (tool, parameters) and produces one
 alignment. No refine, no trim, no ESM — those belong to the future trim/ESM agent, whose
@@ -114,7 +114,7 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
 
 ## 2. What the reviewer should check first (highest value)
 
-1. **Train/runtime mismatch in the threshold search.** `benchmark/learn_policy.py:139`
+1. **Train/runtime mismatch in the threshold search.** `src/benchmark/learn_policy.py:139`
    `simulate()` models a **one-shot** decision (probe → pick tool → maybe trim), while the
    runtime `policy_action` is a **multi-step** loop (probe → switch → accept → trim →
    refine). The thresholds are therefore optimised against a simplified surrogate of
@@ -162,16 +162,16 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
    the observed `hill_q1` range (1.04–6.08) and the id/gap grids were widened after
    seeing dev results. The grid is a hyper-parameter of the search and was chosen with
    dev knowledge — acceptable, but it means dev is not perfectly "untouched".
-8. **Feature-vector duplication.** `scripts/feature_extract.py:113 feature_vector()` and
-   `benchmark/learn_policy.py:239 feature_vector()` build the same vector in two places;
+8. **Feature-vector duplication.** `src/agent_a/core/feature_extract.py:113 feature_vector()` and
+   `src/benchmark/learn_policy.py:239 feature_vector()` build the same vector in two places;
    the tree JSON stores `constraints.feature_names`. Verify the three stay in sync
    (a mismatch silently degrades the trees).
-9. **Duplicated constants.** `MAFFT_STRATEGIES` exists in both `scripts/pipeline_loop.py:31`
-   and `benchmark/evaluate.py:46`; the ESM-post gap threshold `ESM_POST_BAD_GAP = 0.12`
+9. **Duplicated constants.** `MAFFT_STRATEGIES` exists in both `src/agent_a/runtime/pipeline_loop.py:31`
+   and `src/benchmark/evaluate.py:46`; the ESM-post gap threshold `ESM_POST_BAD_GAP = 0.12`
    in `pipeline_loop.py:39` is now overridden by the learned band in policy modes but
    still live in heuristic mode. Drift risk.
 10. **The ESM probe path is untested offline.** `policy_action` step 3 can return
-   `change_tool → esm2`, but `benchmark/evaluate.py:62 decision_to_kind()` returns
+   `change_tool → esm2`, but `src/benchmark/evaluate.py:62 decision_to_kind()` returns
    `None` for esm2 (no GPU in the scoring loop) — so if a band ever appears, the
    offline harness silently scores it as "no action". The band is `None` today, so the
    path is dead — but it would fail silently if it ever woke up.
@@ -180,38 +180,38 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
 
 ## 3. Suspected weak spots in the implementation (verify each)
 
-- `scripts/learned_policy.py:182` `policy_action` — the accept threshold
+- `src/agent_a/runtime/learned_policy.py:182` `policy_action` — the accept threshold
   `0.7 * gap_cut` is a magic constant; the *decision* it encodes ("accept when the
   alignment is good enough") is one of the most important runtime behaviours and it is
   not learned. It is also the only place where the accept behaviour differs between
-  the runtime and `benchmark/learn_policy.py:139 simulate()` (which has no accept
+  the runtime and `src/benchmark/learn_policy.py:139 simulate()` (which has no accept
   concept at all).
-- `scripts/pipeline_loop.py` — the warm-start seed now forces a tool-consistent
+- `src/agent_a/runtime/pipeline_loop.py` — the warm-start seed now forces a tool-consistent
   strategy (a muscle tool with a mafft strategy used to look like a mismatch to the
   policy and caused a redundant re-alignment). Check whether the KB's stored
   `start.strategy` values are still meaningful under the new contract.
-- `benchmark/learn_policy.py:139` `simulate()` — reads the *base* row's gap fraction and
+- `src/benchmark/learn_policy.py:139` `simulate()` — reads the *base* row's gap fraction and
   the *mafft probe* features for every case, while at runtime the gap/identity come from
   the *current* alignment (which may be MUSCLE's). A systematic train/runtime skew.
-- `benchmark/sp_tc.py:38` `_map_to_ref` — residue indices are anchored to the reference
+- `src/benchmark/sp_tc.py:38` `_map_to_ref` — residue indices are anchored to the reference
   by **greedy subsequence matching**; with internal indels this can mis-map residues
   and silently change SP. Check it against the published qscore values (§6 does exactly
   this on SABRE — and our numbers matched, so the mapping is sound *there*).
-- `scripts/esm_analysis.py:225` `refine_gaps` — optimises ESM **embedding cohesion**,
+- `src/agent_a/align/esm_analysis.py:225` `refine_gaps` — optimises ESM **embedding cohesion**,
   not the metric we score with (SP). Measured result: it does not pay (−0.01…−0.06 SP
   per gap band). Is there a formulation that optimises something closer to SP without
   leaking ground truth?
-- ~~`scripts/pipeline_loop.py` `refine` handler — cycles MAFFT strategies
+- ~~`src/agent_a/runtime/pipeline_loop.py` `refine` handler — cycles MAFFT strategies
   heuristically even in `learned` mode~~ — **FIXED by the selection contract**: the
   learned agent no longer emits `refine`, the accept→refine override and the hidden
   auto-switch (which could force esm2) are heuristic-mode only, and the agent selects
   once (probe → select → run → accept, at most two alignments).
-- `scripts/pipeline_loop.py` `_rule_based_decision` / `_classify_problem` — still a
+- `src/agent_a/runtime/pipeline_loop.py` `_rule_based_decision` / `_classify_problem` — still a
   second decision system, now used only by `heuristic` mode; `bali` mode mixes it with
   the LLM. Worth checking whether the heuristic rules should be expressed *through* the
   learned policy instead of beside it.
-- ~~`benchmark/sweep.py` — the `--retree 1` action is rejected by `run_msa`~~ —
-  **FIXED**: `scripts/msa_runner.py` now splits value-carrying strategies
+- ~~`src/benchmark/sweep.py` — the `--retree 1` action is rejected by `run_msa`~~ —
+  **FIXED**: `src/agent_a/align/msa_runner.py` now splits value-carrying strategies
   (`--retree 1`) into two argv items instead of silently falling back to `--auto`.
   The 310 stale rows were purged and re-measured; `--retree 1` is now a genuinely
   different alignment (mean SP 0.8070 vs `--auto` 0.8643, `--globalpair` 0.8547,
@@ -220,17 +220,17 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
   read +0.000 (a tie with `--auto`); with the real measurement the margin is +0.007.
   Note: `valid_strategies` still contains a bare `--retree` and `--fast` that nothing
   uses — dead options.
-- `benchmark/learn_policy.py:297` `esm_band_stats` — bands are computed on `train + dev`, but
+- `src/benchmark/learn_policy.py:297` `esm_band_stats` — bands are computed on `train + dev`, but
   ESM coverage is uneven (esm2: 120/310 cases, esm_post: 162/310). Bands with small n
   could flip with more data; the `n >= 3` rule is arbitrary.
-- `scripts/protein_embeddings.py:193` — embeddings are cached by FASTA hash with a single
+- `src/shared/protein_embeddings.py:193` — embeddings are cached by FASTA hash with a single
   resident case; the cache key ignores `max_length`, and a mutated global `DEVICE`
   (OOM fallback at L~250) leaves the cache populated with tensors on the old device.
-- `benchmark/esm_batch.py` — writes rows directly into `sweep.jsonl` while other
+- `src/benchmark/esm_batch.py` — writes rows directly into `sweep.jsonl` while other
   processes may read it; `load_jsonl` tolerates malformed lines, so a torn line is
   silently dropped (acceptable, but it means "missing row" and "torn row" are
   indistinguishable).
-- `benchmark/bench_runner.py:51` `bench_env()` — the benchmark isolates
+- `src/benchmark/bench_runner.py:51` `bench_env()` — the benchmark isolates
   `MSA_KNOWLEDGE_DIR`, which hid the policy until an explicit `MSA_BALI_POLICY` was
   added. Any other env-var-based configuration has the same fragility.
 
@@ -247,9 +247,9 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
 3. **The deterministic path stays LLM-free.** `--policy learned` must never call the
    LLM (it is the only mode whose numbers are reproducible).
 4. **`knowledge/bali_policy.json` stays JSON-serialisable and schema-stable** — it is
-   consumed by `scripts/learned_policy.py` and by `benchmark/*`; no numpy scalars.
+   consumed by `src/agent_a/runtime/learned_policy.py` and by `benchmark/*`; no numpy scalars.
 5. **`FEATURE_KEYS` order/content must stay in sync** across
-   `scripts/feature_extract.py:14`, `benchmark/learn_policy.py:239` and the policy JSON's
+   `src/agent_a/core/feature_extract.py:14`, `src/benchmark/learn_policy.py:239` and the policy JSON's
    `constraints.feature_names` (tree JSON is position-sensitive).
 6. **Gentle trims only** (`-gappyout` / `-automated1`) — the policy must never request
    `-strict` / `-strictplus` / `-nogaps`.
@@ -272,7 +272,7 @@ training signal this policy exports (`trim.candidates`, `esm` bands).
 | Threshold sensitivity | folds pick different cuts, held-out SP moves ≤0.001 (plateau, not knife edge) |
 | dev-fit vs train+dev refit, scored on test | 0.9040 vs 0.9032 (both within noise; see §2.4) |
 
-Reproduce: `python benchmark/cv_policy.py --folds 5 --esm`
+Reproduce: `python src/benchmark/cv_policy.py --folds 5 --esm`
 
 ---
 
@@ -281,16 +281,16 @@ Reproduce: `python benchmark/cv_policy.py --folds 5 --esm`
 - `knowledge/bali_policy.json` → `trim.candidates` (measured trim SP deltas per
   base × strategy) and `esm` (band tables): the trimmer's training signal, so
   Agent B does not have to re-run the sweep
-- `benchmark/dataset_roles.py` (`TEST_ONLY_DATASETS = {"sabre"}`) and
-  `scripts/test_pipeline.py::test_test_only_datasets_never_leak_into_learning`:
+- `src/benchmark/dataset_roles.py` (`TEST_ONLY_DATASETS = {"sabre"}`) and
+  `src/agent_a/tests/test_pipeline.py::test_test_only_datasets_never_leak_into_learning`:
   the guard + regression-test pattern Agent B copies for its own test families
-- `benchmark/sp_tc.py`: the reference SP/TC implementation (Agent B does not need
+- `src/benchmark/sp_tc.py`: the reference SP/TC implementation (Agent B does not need
   it — it scores trees, not alignments)
 
 ## 5c. Agent B's metric set (tree-based, and the Mantel caveat)
 
 Agent B (the trimming agent) is judged **only on trees** — it never touches
-BAliBASE. Its metric layer (`agent_b/scripts/tree_eval.py`):
+BAliBASE. Its metric layer (`src/agent_b/core/tree_eval.py`):
 
 - `nRF` = RF/(n-3); `d_mantel` = 1 - r over the two trees' **patristic**
   distance matrices (inferred branch lengths kept); `composite` =
@@ -355,7 +355,7 @@ the standard download (`benchmark/download_data.sh` → `bench.tar.gz`, 867 sabr
 entries).
 
 **It is registered as TEST-ONLY and cannot enter the learning path**
-(`benchmark/dataset_roles.py`):
+(`src/benchmark/dataset_roles.py`):
 
 ```python
 TEST_ONLY_DATASETS = {"sabre"}          # may TEST the pipeline, never LEARN from it
@@ -404,13 +404,13 @@ and costs 10× more wall clock than running MUSCLE directly. The policy generali
 (no collapse), but it adds essentially nothing over "always use MUSCLE" — while the
 bali3 oracle shows +0.010 SP of headroom that the policy does not capture.
 
-Reproduce: `python benchmark/bench_runner.py --dataset sabre --method all --limit 40`
+Reproduce: `python src/benchmark/bench_runner.py --dataset sabre --method all --limit 40`
 
 ---
 
 ## 7. Gaps in the safety net (proposed additions)
 
-- ~~No automated leakage regression test~~ — **now closed**: `scripts/test_pipeline.py`
+- ~~No automated leakage regression test~~ — **now closed**: `src/agent_a/tests/test_pipeline.py`
   has `test_test_only_datasets_never_leak_into_learning()` (115 checks total, 0
   failures). It asserts: the guard refuses a test-only dataset; no test-only rows in
   `sweep.jsonl` / `split.json` / `features.jsonl`; no test-only reference in the
@@ -421,9 +421,9 @@ Reproduce: `python benchmark/bench_runner.py --dataset sabre --method all --limi
   `knowledge/bali_policy.json` silently degrades to "no policy loaded" — there IS a
   fallback path for exactly that, which is why it can go unnoticed).
 - No test that **`--policy learned` never calls the LLM**.
-- `scripts/test_pipeline.py` has 108 checks, but none cover `policy_action`'s new
+- `src/agent_a/tests/test_pipeline.py` has 108 checks, but none cover `policy_action`'s new
   Hill/strategy logic end-to-end (only ad-hoc scripts did).
-- `benchmark/sp_tc.py` has a self-test (`_selftest`, L167) — good; but its coverage
+- `src/benchmark/sp_tc.py` has a self-test (`_selftest`, L167) — good; but its coverage
   vs the published qscore values (see §6) is not automated.
 
 ---
@@ -431,12 +431,12 @@ Reproduce: `python benchmark/bench_runner.py --dataset sabre --method all --limi
 ## 8. Validation commands (run these before and after any change)
 
 ```bash
-python scripts/test_pipeline.py                     # 108 checks
-python benchmark/sp_tc.py --selftest                # scorer self-test
-python benchmark/cv_policy.py --folds 5 --esm       # overfitting audit
-python benchmark/evaluate.py --force --oracle --workers 8 --max-steps 4   # held-out test
-python benchmark/order_study.py                     # which layer may override
-python benchmark/report.py > report.txt             # benchmark report
+python src/agent_a/tests/test_pipeline.py                     # 108 checks
+python src/benchmark/sp_tc.py --selftest                # scorer self-test
+python src/benchmark/cv_policy.py --folds 5 --esm       # overfitting audit
+python src/benchmark/evaluate.py --force --oracle --workers 8 --max-steps 4   # held-out test
+python src/benchmark/order_study.py                     # which layer may override
+python src/benchmark/report.py > report.txt             # benchmark report
 python run_pipeline.py --policy learned benchmark/data/bench1.0/bali3/in/BB11001
 python run_pipeline.py --policy bali    benchmark/data/bench1.0/bali3/in/BB11001
 ```
@@ -445,7 +445,7 @@ Runtime/environment notes: AI env python is
 `/home/user/miniforge3/envs/AI/bin/python3`; a local **ollama** server usually holds
 ~2.9 GB of the 4 GB GPU, so ESM falls back to CPU (`MSA_ESM_DEVICE` overrides). The
 benchmark harness isolates `MSA_KNOWLEDGE_DIR` and therefore needs `MSA_BALI_POLICY`
-pointing at `knowledge/bali_policy.json` (see `benchmark/bench_runner.py:51`).
+pointing at `knowledge/bali_policy.json` (see `src/benchmark/bench_runner.py:51`).
 
 ---
 
@@ -477,7 +477,7 @@ pointing at `knowledge/bali_policy.json` (see `benchmark/bench_runner.py:51`).
 
 - ref30 test regression (−0.010 on test, +0.044 on dev) — investigate on dev only.
 - ~~`mafft --retree 1` rows are identical to `--auto`~~ — **fixed**
-  (`scripts/msa_runner.py` now parses value-carrying strategies; the 310 rows were
+  (`src/agent_a/align/msa_runner.py` now parses value-carrying strategies; the 310 rows were
   re-measured: SP 0.8070, genuinely distinct alignment, now in the search grid).
 - ESM post-refinement could still pay if its objective were metric-aligned (§9.4).
 - The mode comparison should be redone with cross-fitting (§2.3) before the

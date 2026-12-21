@@ -3,7 +3,7 @@
 > **The single report for the whole pipeline (both agents, every statistic) is
 > [PIPELINE_REPORT.md](../PIPELINE_REPORT.md).**
 
-Agent A (`scripts/`, `knowledge/bali_policy.json`) is **frozen**: it is an
+Agent A (`src/agent_a/`, `knowledge/bali_policy.json`) is **frozen**: it is an
 aligner-chooser that selects the best tool + parameters and produces one
 alignment (probe → select → run → accept). Agent B decides **whether and how to
 trim** that alignment — and it never touches BAliBASE.
@@ -31,31 +31,50 @@ model (predicting *better / similar / worse*), and the best candidate wins.
 ## 2. Layout
 
 ```
+src/
+  shared/
+    agent_a_shared.py   the ONLY bridge to Agent A (utilities only)
+    protein_embeddings.py  the ESM-2 encoder (both agents use it)
+    workspace.py        the workspace loader (the prompt reads a workspace)
+  agent_b/
+    core/
+      config.py         paths, seeds, action set
+      env.py            tool resolution (everything runs in the seqTools env)
+      features.py       observable-only alignment features
+      tree_eval.py      the metric layer (nRF, Mantel statistic, composite, lnL)
+      trimmers.py       trimAl / BMGE wrappers (column subset guaranteed)
+      trees.py          reading/validating trainingTrees/
+      simulate.py       AliSim + tree scaling/subsampling
+      stats.py          bootstrap / Wilcoxon helpers
+      splits.py         the deterministic family-level split
+    runtime/
+      decide.py         the selection (no tree argument, no tree_eval import)
+      rag.py            Agent B's own store (JSONL), leave-one-family-out queries
+      llm_client.py     Agent B's own ollama client (qwen3.5:4b, keep_alive=0)
+      memory.py         unload a finished agent's model (GPU/RAM hygiene)
+      esm_trimmer.py    ESM-2 column importance -> column deletion
+    training/
+      build_training_trees.py  assembling the tree folder
+      label_dataset.py  Phase 3/4 label generation (trees -> candidates -> labels)
+      train.py          per-candidate outcome models + threshold tuning
+      thresholds.py     the threshold rule (its two objectives)
+      relabel.py        re-label with the tuned composite
+      tune_composite.py the composite weight sweep
+    evaluation/
+      phase1_validate.py Phase 1 report (family count, tips, branch lengths)
+      evaluate_holdout.py  the held-out scoring
+      report.py         the full statistics report
+      proxy_features.py  the tree-free proxies
+      proxy_eval.py     their evaluation (the NO-GO verdict)
+      verify_tools.py   tool verification -> results/tool_versions.txt
+    cli/
+      run_workflow.py   the stage runner (fetch -> ... -> report)
+    tests/              column subset, import boundary, do-nothing, split
+                        leakage, metrics, decision, thresholds
 agent_b/
-  scripts/
-    config.py         paths, seeds, action set
-    env.py            tool resolution (everything runs in the seqTools env)
-    agent_a_shared.py the ONLY bridge to Agent A (utilities only)
-    memory.py         unload a finished agent's model (GPU/RAM hygiene)
-    features.py       observable-only alignment features
-    trimmers.py       trimAl / BMGE / ESM wrappers (column subset guaranteed)
-    esm_trimmer.py    ESM-2 column importance -> column deletion
-    decide.py         the selection (no tree argument, no tree_eval import)
-    llm_client.py     Agent B's own ollama client (qwen3.5:4b, keep_alive=0)
-    rag.py            Agent B's own store (JSONL), leave-one-family-out queries
-    tree_eval.py      the metric layer (nRF, Mantel statistic, composite, lnL)
-    simulate.py       AliSim + tree scaling/subsampling
-    trees.py          reading/validating trainingTrees/
-    phase1_validate.py Phase 1 report (family count, tips, branch lengths)
-    label_dataset.py  Phase 3/4 label generation (trees -> candidates -> labels)
-    train.py          per-candidate outcome models + threshold tuning
-    verify_tools.py   tool verification -> results/tool_versions.txt
-  tests/              column subset, import boundary, do-nothing, split
-                      leakage, metrics, decision
   reports/            phase0_plan, phase2_report, phase3_dryrun_synthetic,
                       phase3_metrics, phase5_esm_trimmer, phase1_trees
   results/            tool_versions.txt
-  env/                pointer to envs/seqTools.yml + Agent-B runtime notes
   policies/           tracked snapshot of knowledge/sim_trim_policy.json
 trainingTrees/         the real trees (one folder per family)
 ```
@@ -72,7 +91,7 @@ conda run -n seqTools python -m pip install torch==2.15.0 \
     --index-url https://download.pytorch.org/whl/cu132
 conda run -n seqTools python -m pip install transformers==5.7.0 requests
 
-conda run -n seqTools python agent_b/scripts/verify_tools.py   # versions + tiny tests
+conda run -n seqTools python src/agent_b/evaluation/verify_tools.py   # versions + tiny tests
 conda run -n seqTools python -m pytest agent_b/tests -q         # the gating tests
 ```
 
@@ -145,9 +164,9 @@ real trees.
 ## 7. The full workflow
 
 ```bash
-python agent_b/scripts/run_workflow.py --all
+python src/agent_b/cli/run_workflow.py --all
 # or stage by stage
-python agent_b/scripts/run_workflow.py --stages labels,train,report
+python src/agent_b/cli/run_workflow.py --stages labels,train,report
 ```
 
 | stage | what it does |
@@ -191,7 +210,7 @@ families are scored once. A threshold supported by fewer than
 but no longer moves the verdict — the two metrics genuinely disagree in 71–123
 cases per candidate, and the tree is the ground truth for this agent.
 
-**The composite weight is hyper-tuned** (`agent_b/scripts/tune_composite.py`):
+**The composite weight is hyper-tuned** (`src/agent_b/training/tune_composite.py`):
 w ∈ [0.5, 1.0] × {weighted sum, weighted geometric}, scored by the AUC against
 the tree outcome, constrained to w ≥ 0.5 and composite ≤ 1. The adopted
 **w = 0.8, weighted sum** reaches AUC **0.9316** (the old unweighted geometric
@@ -215,7 +234,7 @@ arms separates "trimming hurts" from "Agent A's alignment is what hurts".
 
 **A new MSA has no generating tree, so nothing about it can be labelled at
 runtime.** That is why the rule abstains: the honest runtime answer is `none`.
-`agent_b/scripts/proxy_eval.py` asks whether any **tree-free** signal (self
+`src/agent_b/evaluation/proxy_eval.py` asks whether any **tree-free** signal (self
 consistency with the untrimmed topology, SH-aLRT support retention, seed
 stability, the fixed-topology log-likelihood under the untrimmed tree) predicts
 the tree-based outcome well enough to act on — see
@@ -293,7 +312,7 @@ verdict; the lnL is the explanation.
 
 - Agent A is finished → its `llama3` stays unloaded (`ollama stop llama3`)
 - Agent B's `qwen3.5:4b` is called with `keep_alive: 0` → released right after
-  each call, so the GPU is free for ESM-2 in between (`scripts/memory.py`)
+  each call, so the GPU is free for ESM-2 in between (`src/agent_b/runtime/memory.py`)
 - ESM falls back to CPU when the GPU is busy (`MSA_ESM_DEVICE=cpu`)
 
 ## 11. Rules the tests enforce

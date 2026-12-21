@@ -318,20 +318,20 @@ User FASTA File
 (Plan approved 2026-11-28; details in Update Log Nov 28. main + tag `baseline-pre-bali` frozen at `0d2a6a3`.)
 - [x] P0.0 branch/tag + `.gitignore` (backups/, knowledge_learn/, logs_learn/)
 - [x] P0.1 KB backup `backups/knowledge_20261128_0959/` (gzip verified)
-- [x] P0.2 `benchmark/report.py` rewrite (timestamp, glossary, best result, mean/median, diversity + class splits, lengths, gap%)
-- [x] P1 `benchmark/labels.py`, `features.py`, `split.py` → results/{labels,features,split}.jsonl (group split: BB/BBS never cross)
-- [x] P2 `benchmark/sweep.py` cheap stage — DONE, 310/310 train+dev cases, 3720 rows, 0 err (8479s); ESM stage NOT run yet
-- [x] P3 `benchmark/learn_policy.py` → `knowledge/bali_policy.json` + `benchmark/policies/bali3_20261129.json`
+- [x] P0.2 `src/benchmark/report.py` rewrite (timestamp, glossary, best result, mean/median, diversity + class splits, lengths, gap%)
+- [x] P1 `src/benchmark/labels.py`, `features.py`, `split.py` → results/{labels,features,split}.jsonl (group split: BB/BBS never cross)
+- [x] P2 `src/benchmark/sweep.py` cheap stage — DONE, 310/310 train+dev cases, 3720 rows, 0 err (8479s); ESM stage NOT run yet
+- [x] P3 `src/benchmark/learn_policy.py` → `knowledge/bali_policy.json` + `benchmark/policies/bali3_20261129.json`
       (class table: ref11/12/30/50→muscle:align, ref20→mafft:--auto, ref40→--globalpair;
        thresholds dev SP 0.8785 vs mafft:--auto 0.8458; type tree acc 78.1%, action tree acc 70.4%)
 - [x] P4 Store B: `sequence_type` per experiment, `type_stats.toon.gz`, type-aware warm start
 - [x] P5 `run_pipeline(policy=auto|heuristic|bali|learned)` (auto default → bali iff policy exists),
       BALIBASE POLICY prompt block, `pipeline_case.py --policy`
-- [x] P6 `benchmark/evaluate.py` on held-out test (76 cases, never swept):
+- [x] P6 `src/benchmark/evaluate.py` on held-out test (76 cases, never swept):
       **SP 0.9026 vs 0.8956 mafft --auto (+0.007, W/T/L 40/8/28), TC 0.6365 vs 0.618 (+0.019),
       2.1 steps/case**; per class ref11 +0.044, ref50 +0.011, ref12 +0.001, ref20 +0.002,
       ref40 −0.004, ref30 −0.014 → `results/evaluate.json(l)`
-- [x] P6b `benchmark/order_study.py` — where learned predictions may override thresholds
+- [x] P6b `src/benchmark/order_study.py` — where learned predictions may override thresholds
       (dev: thresholds 0.8785 > agree 0.8768 > class 0.8707 > learned/tree 0.8642 →
        `policy_action` default is `override="thresholds"`; trees still feed the LLM prompt + KB)
 
@@ -346,8 +346,8 @@ User FASTA File
 | 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
 | 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
 | 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 60 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
-| 10 | **SABRE, test-only (2026-12-16)** — the decision engine on 40 SABRE cases, a dataset it never learned from (the knowledge base was isolated and asserted unchanged: 2 780 → 2 780) | **done** — **SP 0.7472 / TC 0.5605**, the best of the four arms (mafft 0.7356, muscle 0.7401, the learned policy 0.7465) and **+0.096 SP above the previous LLM loop** (0.6513, it trimmed and collapsed); it agreed with the policy on 39/40 cases and improved one; 0 fallbacks, 40/40 trees (`benchmark/eval_sabre.py`) |
-| 9 | **the evidence-driven prompt + the workspaces (2026-12-08)** — the decision engine no longer receives a hardcoded rule script ("gap > 0.15 → switch tools"); it receives **what BAliBASE measured** (the aligner-quality table, the per-class table with the margins, the class tree as readable rules at 78 %, the action tree at 53 % stated as weak evidence) and decides. The repository gained a layer-based workspace set (`workspaces/NN_layer/` + `index.yaml`) that the prompt is generated from, so the prompt and the documentation cannot drift. Dropped the "keep the lowest-gap alignment" idea: measured on 310 BAliBASE cases that choice costs **0.152 SP** | **done** — the static prompt is 9 949 chars (~2 487 tokens, was 3 030); `scripts/gen_workspace_rules.py` regenerates the evidence block from the fitted policy |
+| 10 | **SABRE, test-only (2026-12-16)** — the decision engine on 40 SABRE cases, a dataset it never learned from (the knowledge base was isolated and asserted unchanged: 2 780 → 2 780) | **done** — **SP 0.7472 / TC 0.5605**, the best of the four arms (mafft 0.7356, muscle 0.7401, the learned policy 0.7465) and **+0.096 SP above the previous LLM loop** (0.6513, it trimmed and collapsed); it agreed with the policy on 39/40 cases and improved one; 0 fallbacks, 40/40 trees (`src/benchmark/eval_sabre.py`) |
+| 9 | **the evidence-driven prompt + the workspaces (2026-12-08)** — the decision engine no longer receives a hardcoded rule script ("gap > 0.15 → switch tools"); it receives **what BAliBASE measured** (the aligner-quality table, the per-class table with the margins, the class tree as readable rules at 78 %, the action tree at 53 % stated as weak evidence) and decides. The repository gained a layer-based workspace set (`workspaces/NN_layer/` + `index.yaml`) that the prompt is generated from, so the prompt and the documentation cannot drift. Dropped the "keep the lowest-gap alignment" idea: measured on 310 BAliBASE cases that choice costs **0.152 SP** | **done** — the static prompt is 9 949 chars (~2 487 tokens, was 3 030); `src/ops/gen_workspace_rules.py` regenerates the evidence block from the fitted policy |
 | 8 | **the full pipeline on 100 real Pfam families (2026-12-08)** — random Pfam families (≥40 sequences) deduplicated with `seqkit rmdup` and sampled to ≤50, run end-to-end (llama3 `--policy bali` → align → ESM-2 → Agent B → IQ-TREE) | **done** — 100/100 completed (alignment + tree + `decision.json` each); the learned policy does **not** transfer (gap 0.3679 vs the `mafft --auto` 0.3209, worse on 74/100); Agent B abstains on all 100 (`reports/pfam_testset_report.md`) |
 | 7 | **the trimming question, closed (2026-12-08)** — tree-free proxy validation, the two-arm comparison (Agent A's alignment vs the true simulated MSA), a threshold that can actually fire (out-of-fold calibrated `tree_gain` objective), and the Mantel statistic's full signed range | **done** — verdict **NO-GO**: no tree-free signal beats "do not trim" (best −0.0013 on dev vs an oracle of +0.0354); trimming the *more faithful* alignment is worse (bmge −0.1245 vs −0.0662) and halves the headroom; the recalibrated rule trims 14 % of the test rows and still loses (−0.0073) → the conservative policy stays shipped (`agent_b/reports/proxy_validation.md`, `phase6_test_evaluation_tree_gain.md`) |
 
@@ -357,7 +357,7 @@ User FASTA File
   disagree in 71-123 cases per candidate: trimming moved the tree closer in exactly
   those cases where it deleted the best-fitting columns, -2079 nats in RefOG001
   alone). The composite is a **weighted sum** `w*nRF + (1-w)*(1-mantel)` with
-  **w = 0.8** (topology first), hyper-tuned by `agent_b/scripts/tune_composite.py`:
+  **w = 0.8** (topology first), hyper-tuned by `src/agent_b/training/tune_composite.py`:
   AUC vs the tree outcome **0.9316** (the old unweighted geometric mean: 0.7468),
   bounded <= 1 (max observed 0.963), and the lnL-verdict agreement stays flat at
   ~92 % for every w — a sanity check only, because the Mantel permutation test is
@@ -368,24 +368,24 @@ User FASTA File
   -0.0454 (p=1.0e-06), trimal_gappyout -0.0123 (p=9.5e-04); MDD at 95 % power
   with 60 families 0.0096-0.033. Per-case oracle headroom **+0.0299** — real
   headroom, but not predictable from the observables (dev AUC 0.53).
-- **Workflow**: `agent_b/scripts/run_workflow.py --all` (staged, resumable:
+- **Workflow**: `src/agent_b/cli/run_workflow.py --all` (staged, resumable:
   fetch -> assemble -> validate -> labels -> train -> labels-test -> evaluate ->
   report), with the test families labelled only after the model is frozen.
 - **Env**: everything in the `seqTools` conda env (`envs/seqTools.yml`):
   iqtree 2.4.0, bmge 1.12 (+JRE), trimal, dendropy 5.1.3, scikit-learn 1.9.1,
   biopython, pytest, torch 2.15.0+cu132, transformers 5.7.0, requests
-- **LLM**: Agent B's own client (`agent_b/scripts/llm_client.py`), model
+- **LLM**: Agent B's own client (`src/agent_b/runtime/llm_client.py`), model
   `qwen3.5:4b`, own 5-action JSON schema, `keep_alive: 0` so the 4 GB GPU stays
   free for ESM-2 between calls
 - **RAG**: Agent B's own store `agent_b/rag_store/trim_observations.jsonl`,
   train families only, leave-one-family-out during training
-- **Memory policy** (`agent_b/scripts/memory.py`): a finished agent's model is
+- **Memory policy** (`src/agent_b/runtime/memory.py`): a finished agent's model is
   unloaded — Agent A's `llama3` stays stopped while Agent B works
 - **Flag findings** (why we verify instead of guessing): IQ-TREE refuses `-B`
   together with `-fast` (so the fast search runs without UFBoot, supports from
   SH-aLRT); BMGE needs `-i/-t/-of` and rejects `--version`; DendroPy 5 uses
   `update_bipartitions()`; IQ-TREE needs equal-length sequences
-- **Separation rules**: `scripts/` = Agent A (frozen), `agent_b/` = Agent B; the
+- **Separation rules**: `src/agent_a/` = Agent A (frozen), `src/agent_b/` = Agent B; the
   import-boundary test forbids Agent B from importing Agent A's decision layer,
   reading `knowledge/bali_policy.json`, or touching Agent A's RAG files
   (`knowledge/*.toon.gz`, `tfidf_index.npz`, `experiments.jsonl.gz`). Agent B's own
@@ -491,7 +491,7 @@ Sprint leftovers:
       learned band instead of the hardcoded gap>0.12 rule.
 - [x] ESM probing learned-avoid too: esm2 loses in every gap band
       (-0.06..-0.49 mean delta) -> esm_gap=None, probe_band=None.
-- [x] Speed: persistent ESM batch worker (`benchmark/esm_batch.py`: one model
+- [x] Speed: persistent ESM batch worker (`src/benchmark/esm_batch.py`: one model
       load per shard instead of per row, esm2 alignment reused for its trim),
       length-sorted padded embedding batches, adaptive device (GPU only if it
       fits — a local ollama usually holds the GPU, so ESM falls back to CPU),
@@ -512,7 +512,7 @@ Sprint leftovers:
       (see the band-table measurement above)
 - [ ] The trim/ESM agent: it should learn from the exported
       `trim.candidates` + `esm` band tables rather than re-running the sweep
-- [x] `mafft --retree 1` rows equalled `--auto` — FIXED: `scripts/msa_runner.py`
+- [x] `mafft --retree 1` rows equalled `--auto` — FIXED: `src/agent_a/align/msa_runner.py`
       now splits value-carrying strategies into two argv items instead of
       silently falling back to `--auto` (the 310 stale rows were purged and
       re-measured: SP 0.8070 vs --auto 0.8643, --globalpair 0.8547,
@@ -710,13 +710,13 @@ python run_pipeline.py test.fasta --esm-analysis --esm-refine-gaps --esm-alpha 2
 cd /home/user/AI
 
 # Preview families
-python scripts/build_knowledge.py --dry-run --limit 100
+python src/agent_a/build/build_knowledge.py --dry-run --limit 100
 
 # Run with safety features
-python scripts/build_knowledge.py --limit 100 --timeout 300 --min-seqs 10
+python src/agent_a/build/build_knowledge.py --limit 100 --timeout 300 --min-seqs 10
 
 # Resume after interrupt
-python scripts/build_knowledge.py --resume --limit 100
+python src/agent_a/build/build_knowledge.py --resume --limit 100
 
 # Run all families (background) — preferred launcher
 ./build.sh                 # fresh wipe + full batch
@@ -821,7 +821,7 @@ Other observations:
 
 ## 17. Next Recommended Steps
 
-0. **Continue the learned-policy sprint** on branch `feat/balibase-learned-policy` (state + checklist in §7 and Update Log Nov 28): next is **P1 `benchmark/labels.py`** (parse `qscore/` oracle + class from case id). `main` stays frozen at `0d2a6a3` / tag `baseline-pre-bali`.
+0. **Continue the learned-policy sprint** on branch `feat/balibase-learned-policy` (state + checklist in §7 and Update Log Nov 28): next is **P1 `src/benchmark/labels.py`** (parse `qscore/` oracle + class from case id). `main` stays frozen at `0d2a6a3` / tag `baseline-pre-bali`.
 1. **Run fresh batch build** — `./build.sh` (wipes knowledge/+logs/, starts full 30k Pfam run, PID in `logs/batch_knowledge.pid` + `build.pid`); or `./build.sh --resume` after interrupt
 2. **Monitor batch health** — `tail -f logs/batch_knowledge.log`; consecutive `Read timed out` = Ollama wedged → `sudo systemctl restart ollama` → `./build.sh --resume`
 3. **If Ollama keeps wedging**: reduce prompt size (cap `rag_context` in `ai_controller._build_prompt`), or switch batch to a smaller model, or add Ollama keep-alive/queue tuning
@@ -870,14 +870,14 @@ ls /home/user/AI/data/pfam/families/ | wc -l  # Should be 30007
 ```bash
 cd /home/user/AI
 python run_pipeline.py test.fasta -n 2
-python scripts/build_knowledge.py --dry-run --limit 10
+python src/agent_a/build/build_knowledge.py --dry-run --limit 10
 ```
 
 ### Step 3: If something is broken
 - **MAFFT error**: Check conda env, reinstall with `conda install -n seqTools -c bioconda mafft`
 - **MUSCLE error**: Check v5 syntax in `muscle_runner.py` (MUSCLE v3 uses different flags)
 - **LLM error**: `ollama serve` then `ollama pull llama3`
-- **Import error**: Check `sys.path.insert` in `run_pipeline.py` adds `scripts/`
+- **Import error**: Check `sys.path.insert` in `run_pipeline.py` adds `src/`
 - **Batch builder hangs**: Check `logs/batch_knowledge.log` for TIMEOUT entries
 
 ### Step 4: Continue development
@@ -972,7 +972,7 @@ When continuing, ask user:
 - Documentation: README.md, HANDOFF.md, FutureUpdates.md updated
 
 ### September 5, 2026: Path-Independent Scripts + Portable Drive
-- Created `scripts/config.py` with shared constants (CONDA_ENV, PROJECT_ROOT, paths)
+- Created `src/agent_a/core/config.py` with shared constants (CONDA_ENV, PROJECT_ROOT, paths)
 - Updated all runners to import from config (removed duplicate CONDA_ENV)
 - Fixed hardcoded paths in `pfamSep.py` and `build_knowledge.py`
 - Created `envs/seqTools.yml` and `envs/ai.yml` for conda environment setup
@@ -1056,7 +1056,7 @@ When continuing, ask user:
 **Plan (approved): learn the decision policy from BAliBASE SP/TC; keep the MSA-runs KB as a side channel for warm start on novel sequences.**
 - **P0.0 git isolation**: tag `baseline-pre-bali` = `0d2a6a3` (last known-good main); **all new work on branch `feat/balibase-learned-policy`** (main frozen); `.gitignore` += `backups/`, `knowledge_learn/`, `logs_learn/`
 - **P0.1 KB backup**: `backups/knowledge_20261128_0959/` (160M, all 5 `.gz` pass `gzip -t`) — restore with `cp -a backups/knowledge_20261128_0959/* knowledge/`
-- **P0.2 `benchmark/report.py` rewritten**: header w/ timestamp + row counts, leaderboard (mean+median runtime, gap%, aln_len, input_len), best result callout, conserved/diverse split via `info/pctids.txt` (≥30% id vs <30%), by-class table (ref11..ref50), correlations `--corr`, CSV `--csv`, full column glossary
+- **P0.2 `src/benchmark/report.py` rewritten**: header w/ timestamp + row counts, leaderboard (mean+median runtime, gap%, aln_len, input_len), best result callout, conserved/diverse split via `info/pctids.txt` (≥30% id vs <30%), by-class table (ref11..ref50), correlations `--corr`, CSV `--csv`, full column glossary
 - **KB isolation for learning runs**: `export MSA_KNOWLEDGE_DIR=knowledge_learn MSA_LOGS_DIR=logs_learn` (dirs created; main `knowledge/` stays pristine)
 - **Learning plan (P1-P6)**: P1 labels/features/split (qscore oracle + class from case id, group BB/BBS by base ID, 60/20/20 seed 42) → P2 `sweep.py` (no LLM: 5 MAFFT strategies/muscle/esm2/trims/combos; cheap 386 + ESM stratified ~120) → P3 `learn_policy.py` + `evaluate.py` → `knowledge/bali_policy.json` + snapshot `benchmark/policies/` → P4 Store B: `sequence_type` in experiments, `type_stats.toon.gz`, type-aware warm start → P5 `policy=heuristic|bali|learned` + prompt blocks (BALIBASE POLICY / WARM START precedence) → P6 per-class report
 - **Locked decisions**: group BB/BBS by base ID; ESM on ~120 cases; LLM stays production decider (`policy="bali"`), policy-only for sweeps; SP/TC-preserving trim; gentle-trim whitelist unchanged

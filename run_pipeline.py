@@ -3,11 +3,12 @@ import os
 import json
 import shutil
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "scripts"))
+# the entry point stays at the repo root; the code lives in src/agent_a/
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 import argparse
-from pipeline_loop import run_pipeline
-from tree_runner import infer_tree_to
+from agent_a.runtime.pipeline_loop import run_pipeline
+from agent_a.align.tree_runner import infer_tree_to
 
 
 def write_outputs(out_dir, alignment_text, fasta_text):

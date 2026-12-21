@@ -30,7 +30,7 @@ The only exception is the legacy `--policy heuristic` mode, which keeps an
 in-loop trim.
 
 **Agent B never touches BAliBASE** and never reads Agent A's policy or Agent A's
-knowledge base — enforced by `agent_b/tests/test_import_boundary.py`.
+knowledge base — enforced by `src/agent_b/tests/test_import_boundary.py`.
 
 ## The three data regimes (they behave differently)
 

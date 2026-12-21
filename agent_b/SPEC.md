@@ -11,7 +11,7 @@
 > **Implemented**
 > - Phases 0, 2, 4, 5 — see `agent_b/reports/` (phase0_plan, phase2_report,
 >   phase3_dryrun_synthetic, phase3_metrics, phase5_esm_trimmer)
-> - the metric layer (`agent_b/scripts/tree_eval.py`): normalized RF, the
+> - the metric layer (`src/agent_b/core/tree_eval.py`): normalized RF, the
 >   Mantel **statistic** as a distance (`1 - r`, patristic distances with the
 >   inferred branch lengths), the composite `sqrt(nRF × d_mantel)` (0 = best),
 >   a strict variant, ARI, split recovery, and the fixed-topology
@@ -53,7 +53,7 @@
 ## Goal
 Agent A (alignment design) is finished and frozen. Do not modify it. Build Agent B, which decides only whether and how to trim the alignment Agent A produces. Test whether trimming helps tree accuracy, using simulated alignments on real trees.
 
-Read `REVIEW_BRIEF.md`, `HANDOFF.md`, `benchmark/sp_tc.py` and `benchmark/dataset_roles.py` first and reuse their conventions.
+Read `REVIEW_BRIEF.md`, `HANDOFF.md`, `src/benchmark/sp_tc.py` and `src/benchmark/dataset_roles.py` first and reuse their conventions.
 
 ## What Agent B does
 - Input: Agent A's untrimmed alignment, plus observable features only. Never the true tree or true alignment.

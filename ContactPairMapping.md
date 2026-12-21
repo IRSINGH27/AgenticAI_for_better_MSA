@@ -86,12 +86,12 @@
 
 ## 4. Code touchpoints (for later implementation)
 
-- `scripts/extended_metrics.py` — U3 metric (next to Hill, L45+)
-- `scripts/contact_map.py` *(new)* — C2/C3 map builder + column scores
-- `scripts/trimal_runner.py` or `pipeline_loop.py` L343–350 — U1 restore step
-- `scripts/esm_analysis.py:237` — U2 penalty formula
-- `scripts/pipeline_loop.py:67–119` — U4 rules; `315–341` accept guard
-- `scripts/ai_controller.py` prompt, `rag_store.py` — U5/U10
+- `src/agent_a/core/extended_metrics.py` — U3 metric (next to Hill, L45+)
+- `src/agent_a/report/contact_map.py` *(new)* — C2/C3 map builder + column scores
+- `src/agent_a/align/trimal_runner.py` or `pipeline_loop.py` L343–350 — U1 restore step
+- `src/agent_a/align/esm_analysis.py:237` — U2 penalty formula
+- `src/agent_a/runtime/pipeline_loop.py:67–119` — U4 rules; `315–341` accept guard
+- `src/agent_a/llm/ai_controller.py` prompt, `rag_store.py` — U5/U10
 - CLI flags: `--contact-map mi|esm|off` (default `mi`), `--contact-protect on/off`
 
 ---
@@ -113,7 +113,7 @@ Related: [FlowChart.md](FlowChart.md) (system map, Diagram B/C/D), [ALIGNMENT_SC
 
 ## Related work in this repo: the ESM trimmer
 
-Agent B's ESM trimmer (`agent_b/scripts/esm_trimmer.py`) already uses ESM-2
+Agent B's ESM trimmer (`src/agent_b/runtime/esm_trimmer.py`) already uses ESM-2
 per-residue conservation as its *importance* signal and deletes columns that are
 mostly gaps, unimportant, and not adjacent to an important column. Its
 "contact space" is currently only a **sequence-adjacency proxy**, because a
