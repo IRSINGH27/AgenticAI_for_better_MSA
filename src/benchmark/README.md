@@ -53,14 +53,14 @@ benchmark/
 
 ## Notes
 
-- **Stats live in [`BENCHMARK_STATS.md`](../BENCHMARK_STATS.md)** — the full
+- **Stats live in [`BENCHMARK_STATS.md`](../../BENCHMARK_STATS.md)** — the full
   leaderboard (all columns), held-out test, CV, and every other benchmark number
   aggregated in one place. `report.txt` is the leaderboard source.
 - **Tuning + correlations: run 2026-12-07** — Optuna pilot study
   (`opt_tune.py --sampler random --trials 10 --n-cases 6` → local
   `results/optuna.db`, `best_params.json`; `results/` is git-ignored) and
   metric-vs-SP correlations (`report.py --corr`). Both summaries are printed in
-  [`report.txt`](../report.txt) (§OPTUNA BEST PARAMS incl. parameter
+  [`report.txt`](../../report.txt) (§OPTUNA BEST PARAMS incl. parameter
   importance, §CORRELATION). The tuner passes `--policy learned`, so it
   measures the production loop — the old default `auto` resolves to the LLM
   path and hit the 120 s/case timeout.
@@ -80,4 +80,4 @@ benchmark/
   leaderboard in `report.txt` / `BENCHMARK_STATS.md` (the learned policy no
   longer takes that path).
 
-See [PLAN.md](PLAN.md) for the full design.
+See [PLAN.md](../../trash/scripts/PLAN.md) for the full design.

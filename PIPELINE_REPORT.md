@@ -750,11 +750,11 @@ python run_pipeline.py --policy bali   benchmark/data/bench1.0/bali3/in/BB11001
 | **PIPELINE_REPORT.md** (this file) | the whole pipeline, both agents, every statistic |
 | [README.md](README.md) | usage, layout, both agents |
 | [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief and implementation status |
-| [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | reviewer brief: invariants, flaws, open questions |
+| [REVIEW_BRIEF.md](trash/docs/REVIEW_BRIEF.md) | reviewer brief: invariants, flaws, open questions |
 | [HANDOFF.md](HANDOFF.md) | full project handoff / architecture |
-| [FutureUpdates.md](FutureUpdates.md) | roadmap |
+| [FutureUpdates.md](trash/docs/FutureUpdates.md) | roadmap |
 | [agent_b/README.md](agent_b/README.md) | Agent B operational doc |
 | [agent_b/reports/](agent_b/reports/) | per-phase reports (tools, skeleton, metrics, ESM, phase 6) |
 | [report.txt](report.txt) | the benchmark leaderboard |
-| [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | alignment-level and tree-level scoring |
+| [ALIGNMENT_SCORING.md](trash/docs/ALIGNMENT_SCORING.md) | alignment-level and tree-level scoring |
 | [FlowChart.md](FlowChart.md) | 10 mermaid diagrams of the pipeline |

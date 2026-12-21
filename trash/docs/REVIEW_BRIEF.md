@@ -1,7 +1,7 @@
 # Review brief — BAliBASE-learned MSA decision policy
 
 > **The single report for the whole pipeline (both agents, every statistic) is
-> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).** This file is the reviewer's brief:
+> [PIPELINE_REPORT.md](../../PIPELINE_REPORT.md).** This file is the reviewer's brief:
 > invariants, likely flaws and the open questions.
 
 **Purpose:** hand this to a reviewer (Claude) to find flaws, bugs and improvement

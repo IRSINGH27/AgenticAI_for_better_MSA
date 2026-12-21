@@ -104,12 +104,12 @@
 
 ---
 
-Related: [FlowChart.md](FlowChart.md) (system map, Diagram B/C/D), [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) (metric thresholds).
+Related: [FlowChart.md](../../FlowChart.md) (system map, Diagram B/C/D), [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) (metric thresholds).
 
 ---
 
 > The single report for the whole pipeline is
-> [PIPELINE_REPORT.md](PIPELINE_REPORT.md).
+> [PIPELINE_REPORT.md](../../PIPELINE_REPORT.md).
 
 ## Related work in this repo: the ESM trimmer
 

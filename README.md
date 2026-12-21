@@ -104,7 +104,7 @@ previous LLM loop.
 | [agent_b/reports/](agent_b/reports/) | per-phase: tools & flags, skeleton, metric design, synthetic dry run, ESM trimmer, tree validation, phase-6 results, composite tuning |
 | [report.txt](report.txt) | the benchmark leaderboard (source for BENCHMARK_STATS §4) |
 | [reports/pfam_testset_report.md](reports/pfam_testset_report.md) | the full pipeline on 100 real Pfam families — LLM + learned policy, ESM-2, Agent B, trees |
-| [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | reviewer brief: invariants, likely flaws, open questions |
+| [REVIEW_BRIEF.md](trash/docs/REVIEW_BRIEF.md) | **superseded** → trash/ — the reviewer's brief |
 | [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief and implementation status |
 
 ---
@@ -295,10 +295,8 @@ AI/
 ├── logs/                        # Build logs and experiment logs
 ├── setup.sh                     # Linux/Mac setup script
 ├── setup.bat                    # Windows setup script
+├── trash/                       # the dead and the superseded (kept, not deleted)
 ├── FlowChart.md                 # Full system flowcharts (Mermaid, 11 diagrams)
-├── ALIGNMENT_SCORING.md         # Good/bad alignment scoring (Hill, Shannon, thresholds)
-├── ContactPairMapping.md        # Contact-pair mapping ideas (protect contact regions from trim)
-├── FutureUpdates.md             # Implementation roadmap
 └── HANDOFF.md                   # Project handoff document
 ```
 
@@ -311,13 +309,13 @@ AI/
 | **[workspaces/](workspaces/README.md)** | **the agent's map** — the repository by technical layer, one compact markdown workspace per layer, and `index.yaml` (the machine-readable map: task → workspace). The decision engine reads its context from `workspaces/05_runtime/` instead of a hardcoded rule script |
 | **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)** | **All benchmark statistics in one place** — held-out test, 5-fold CV, full leaderboard columns, SABRE cross-check, Agent B inferential tables, composite sweep, tree validation, not-run items, resolved contradictions, raw-artifact index |
 | [FlowChart.md](FlowChart.md) | **How the AI works end-to-end** — 11 Mermaid diagrams: big picture, loop, decision engine (rules → LLM → overrides), tools, ESM, knowledge/RAG, batch build, reporting |
-| [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md) | Good vs bad scoring: gap fraction, Shannon conservation, Hill q0/q1/q2, thresholds |
-| [ContactPairMapping.md](ContactPairMapping.md) | Ideas for contact-pair maps (MI / ESM attention) to protect contact regions from trimming |
+| [ALIGNMENT_SCORING.md](trash/docs/ALIGNMENT_SCORING.md) | **superseded** → trash/ — good/bad scoring |
+| [ContactPairMapping.md](trash/docs/ContactPairMapping.md) | **superseded** → trash/ — contact-pair map ideas |
 | [src/benchmark/README.md](src/benchmark/README.md) | **BAliBASE benchmark harness** — SP/TC scoring, baselines, Optuna tuning, learned-policy plan |
 | **[PIPELINE_REPORT.md](PIPELINE_REPORT.md)** | **The single narrative for the whole pipeline** — both agents, methods, the metric reference, open items (numbers: BENCHMARK_STATS.md) |
 | [HANDOFF.md](HANDOFF.md) | Complete project handoff / architecture reference |
-| [FutureUpdates.md](FutureUpdates.md) | Roadmap |
-| [REVIEW_BRIEF.md](REVIEW_BRIEF.md) | **Review brief** — architecture, invariants, known flaws and open questions for a reviewer |
+| [FutureUpdates.md](trash/docs/FutureUpdates.md) | **superseded** → trash/ — the roadmap |
+| [REVIEW_BRIEF.md](trash/docs/REVIEW_BRIEF.md) | **superseded** → trash/ — the reviewer's brief |
 | [agent_b/README.md](agent_b/README.md) | **Agent B** — the trimming agent: contract, metrics, env, phases, rules |
 | [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief and implementation status |
 | [agent_b/reports/](agent_b/reports/) | Agent B phase reports (tools, skeleton, metrics, ESM trimmer) |
@@ -330,7 +328,7 @@ AI/
 
 ## Metrics
 
-The pipeline computes 14 alignment quality metrics (formulas and good/bad thresholds in [ALIGNMENT_SCORING.md](ALIGNMENT_SCORING.md)):
+The pipeline computes 14 alignment quality metrics (formulas and good/bad thresholds in [ALIGNMENT_SCORING.md](trash/docs/ALIGNMENT_SCORING.md)):
 - Gap fraction, alignment length, sequence length
 - SP-score, RMSE, sequence identity
 - Column diversity (Shannon entropy, average product, and Hill numbers q0/q1/q2)
