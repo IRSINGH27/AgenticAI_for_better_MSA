@@ -15,9 +15,9 @@ SRC_DIR = PROJECT_ROOT / "src"
 
 # the whole of Agent A is off limits, layer by layer
 FORBIDDEN_PACKAGES = ("agent_a",)
-# the brief: "Read REVIEW_BRIEF.md, HANDOFF.md, benchmark/sp_tc.py and
-# benchmark/dataset_roles.py first and reuse their conventions" -> sp_tc is an
-# explicitly shared utility (the SP/TC scorer), not a decision module.
+# the brief: read HANDOFF.md, benchmark/sp_tc.py and benchmark/dataset_roles.py
+# first and reuse their conventions -> sp_tc is an explicitly shared utility
+# (the SP/TC scorer), not a decision module.
 ALLOWED_DIRECT = ("protein_embeddings", "extended_metrics", "feature_extract",
                    "sp_tc")
 

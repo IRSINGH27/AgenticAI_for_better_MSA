@@ -79,10 +79,8 @@ venv/
 .idea/
 *.sublime-*
 
-# Trash: the deprecated / superseded material.
-# The docs and scripts in it stay tracked (they are part of the history);
-# the regenerable bulk under trash/local/ does not.
-trash/local/
+# Timestamped KB backups (data-level safety net, never committed)
+backups/
 
 # Ollama models (download separately)
 # These are large and should be pulled on each machine

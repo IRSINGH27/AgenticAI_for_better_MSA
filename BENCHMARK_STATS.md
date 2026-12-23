@@ -25,14 +25,13 @@ This file is the numbers.
 | `agent_b/reports/phase1_trees.md` | 2026-12-01 20:05 | §9.1 tree validation |
 | `agent_b/reports/build_training_trees.md` / `.json` | 2026-12-01 20:05 | §9.2 assembly + exclusions |
 | `agent_b/results/tool_versions.txt` | 2026-12-01 10:36 | §9.3 tool versions |
-| `agent_b/reports/phase3_metrics.md` | 2026-12-01 | §6.9 synthetic dry-run |
 | `agent_b/reports/phase5_esm_trimmer.md` | 2026-12-01 | §6.8 ESM trimmer validation |
 | `agent_b/reports/phase6_report.md` | 2026-12-02 11:45 | §6–§8 Agent B train + composite |
 | `agent_b/reports/phase6_test_evaluation.md` | 2026-12-02 11:45 | §7 Agent B test |
 | `agent_b/reports/composite_tuning.md` | 2026-12-02 | §8 weight sweep |
 | `knowledge/sim_trim_policy.json` | 2026-12-02 11:44 | §6.6a τ / sizes / `cross_validation` |
 | `agent_b/rag_store/trim_observations.jsonl` | 2026-12-02 | §6 raw (360 records × 13 candidates), §6.6b–d |
-| `REVIEW_BRIEF.md` §6 | 2026-12-02 | §5.4 published-qscore cross-check |
+| `report.txt` §SABRE | 2026-12-16 | §5.0 published-qscore cross-check |
 
 **Superseded / stale (do not use):** `benchmark/results/leaderboard.csv`
 (2026-11-28, 3 rows, conflicts with `report.txt`).
@@ -231,7 +230,7 @@ a different, larger bali3 run: 76 cases across ref11..ref50.)
 
 `dataset_roles.py`: `TEST_ONLY_DATASETS = {"sabre"}` — split/sweep/learner refuse it.
 
-**Scorer vs published qscore** (same 40 cases; REVIEW_BRIEF §6):
+**Scorer vs published qscore** (same 40 cases; §5.0 has the full table):
 
 | tool | published SP / TC | ours |
 |---|---|---|
@@ -542,7 +541,7 @@ conservative by construction. Mechanism matches Agent A's measured trim deltas
 
 ### 6.9 Synthetic dry-run (10-taxon AliSim)
 
-Source: `phase3_metrics.md` §6. AliSim (LG, seed 42) on a 10-taxon tree →
+Source: the AliSim dry-run (LG, seed 42) on a 10-taxon tree →
 **483 columns**; metric definitions validated end-to-end before real trees existed.
 
 | action | composite_strict | nRF | d_mantel | recovery | ΔlnL/site | columns | label |
@@ -933,7 +932,7 @@ cost 0.15 SP on BAliBASE.
 
 ## 10. Planned statistics
 
-Planned in `src/benchmark/PLAN.md` / `src/benchmark/README.md` (2026-11-27). Status as of
+Planned in `src/benchmark/README.md` (2026-11-27). Status as of
 **2026-12-07**: four produced, one still open.
 
 | planned item | expected artifact | status |
@@ -955,8 +954,8 @@ reviewers can spot them.
 |---|---|---|---|
 | per-case oracle headroom | **+0.0299** | `phase6_report.md` 2026-12-02 11:45 | PIPELINE_REPORT §3.4, README, HANDOFF, agent_b README, REVIEW_BRIEF (+0.0310) |
 | Agent B family count | **60** usable (39+14+7) | `phase1_trees.md`, `phase6_report.md` | PIPELINE_REPORT §3.1/§3.5, README, HANDOFF, agent_b README, FlowChart (57) |
-| learned-selection calls | **none 346/355** | `phase6_report.md` headline | REVIEW_BRIEF §5d (354/355) |
-| SABRE learned-policy runtime | **7.7 s/case** | `report.txt` | REVIEW_BRIEF §6 partial row (13.8 s) — left as-is (brief self-declares the row partial) |
+| learned-selection calls | **none 346/355** | `phase6_report.md` headline | an earlier draft (354/355) |
+| SABRE learned-policy runtime | **7.7 s/case** | `report.txt` | an earlier partial row (13.8 s) — left as-is (that row self-declares as partial) |
 | leaderboard source of truth | `report.txt` 2026-12-01 | — | `benchmark/results/leaderboard.csv` (2026-11-28, 3 rows, n=9 SP 0.1473) — left as-is (raw data file) |
 
 The three summary-doc drifts (oracle headroom, family count, selection calls)

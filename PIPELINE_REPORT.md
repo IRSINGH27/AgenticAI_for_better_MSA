@@ -7,7 +7,7 @@ trained and evaluated — its verdict on the data measured so far is *do not tri
 This is the **single document** for the whole pipeline: what each agent does, what
 it learned, every statistic we measured, and what remains open. Per-agent
 details live in `agent_b/README.md` (Agent B) and Appendix A below (Agent A sprint)
-and `REVIEW_BRIEF.md` (the reviewer's brief). For a presentation, use
+and the reviewer's notes (removed; the git history has them). For a presentation, use
 **[SLIDE_STATS.md](SLIDE_STATS.md)** (per-agent tables, train/dev/test, glossary);
 for every raw number, **[BENCHMARK_STATS.md](BENCHMARK_STATS.md)**.
 
@@ -750,11 +750,8 @@ python run_pipeline.py --policy bali   benchmark/data/bench1.0/bali3/in/BB11001
 | **PIPELINE_REPORT.md** (this file) | the whole pipeline, both agents, every statistic |
 | [README.md](README.md) | usage, layout, both agents |
 | [agent_b/SPEC.md](agent_b/SPEC.md) | Agent B's brief and implementation status |
-| [REVIEW_BRIEF.md](trash/docs/REVIEW_BRIEF.md) | reviewer brief: invariants, flaws, open questions |
 | [HANDOFF.md](HANDOFF.md) | full project handoff / architecture |
-| [FutureUpdates.md](trash/docs/FutureUpdates.md) | roadmap |
 | [agent_b/README.md](agent_b/README.md) | Agent B operational doc |
 | [agent_b/reports/](agent_b/reports/) | per-phase reports (tools, skeleton, metrics, ESM, phase 6) |
 | [report.txt](report.txt) | the benchmark leaderboard |
-| [ALIGNMENT_SCORING.md](trash/docs/ALIGNMENT_SCORING.md) | alignment-level and tree-level scoring |
 | [FlowChart.md](FlowChart.md) | 10 mermaid diagrams of the pipeline |

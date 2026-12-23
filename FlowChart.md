@@ -570,5 +570,5 @@ flowchart TD
 
 Related: [PIPELINE_REPORT.md](PIPELINE_REPORT.md) — the single report for the whole
 pipeline (Agent A + Agent B, every statistic) ·
-[ALIGNMENT_SCORING.md](trash/docs/ALIGNMENT_SCORING.md) — good/bad thresholds (Hill, Shannon, gap)
+PIPELINE_REPORT.md §3.2 — the metric reference (Hill, Shannon, gap)
 and the tree-level metrics.

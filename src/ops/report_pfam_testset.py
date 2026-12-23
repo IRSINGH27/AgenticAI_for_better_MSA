@@ -91,8 +91,8 @@ def baseline_gap(case: pathlib.Path) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--results", default=str(REPO / "trash" / "local" / "pfam_test100_run" / "results.jsonl"))
-    ap.add_argument("--run-dir", default=str(REPO / "trash" / "local" / "pfam_test100_run"))
+    ap.add_argument("--results", default=str(REPO / "data" / "pfam_test100_run" / "results.jsonl"))
+    ap.add_argument("--run-dir", default=str(REPO / "data" / "pfam_test100_run"))
     ap.add_argument("--log-dir", default=str(REPO / "logs" / "pfam_testset"))
     ap.add_argument("--manifest", default=str(REPO / "data" / "pfam_test100" / "manifest.tsv"))
     ap.add_argument("--out", default=str(REPO / "reports" / "pfam_testset_report.md"))

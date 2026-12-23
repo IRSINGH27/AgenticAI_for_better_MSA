@@ -88,8 +88,6 @@ User FASTA File
 ├── HANDOFF.md                   # This document
 ├── README.md                    # Project readme
 ├── FlowChart.md                 # Full Mermaid flowcharts (loop, decision engine, ESM, RAG, batch)
-├── ALIGNMENT_SCORING.md         # Good/bad scoring reference (Hill, Shannon, thresholds)
-├── ContactPairMapping.md        # Contact-pair mapping ideas (MI/attention, trim protection)
 ├── test.fasta                   # Test file (5 similar seqs)
 ├── test_variable.fasta          # Test file (8 diverse seqs, high gap)
 ├── setup.sh                     # Linux/Mac setup script
@@ -154,16 +152,6 @@ User FASTA File
 ├── logs/                        # Build logs and experiment logs
 │   ├── batch_knowledge.log      # Batch builder log
 │   └── <exp_id>.jsonl           # Per-experiment logs
-├── trash/                       # Deprecated scripts
-│   ├── process_uniref.py
-│   ├── check_uniref_download.sh
-│   ├── run_from_file.py
-│   ├── test_decision.py
-│   ├── test_ollama.py
-│   ├── config.py
-│   ├── state.py
-│   └── HANDOFF_FINAL.md
-├── FutureUpdates.md             # Implementation roadmap
 └── .gitignore                   # Excludes data/, models/, __pycache__/, *.fasta
 ```
 
@@ -342,7 +330,7 @@ User FASTA File
 | 0 | repo inspection, Agent A discovery, tool verification | **done** (`agent_b/reports/phase0_plan.md`) |
 | 1 | tree-folder validation (stop & ask if <10 independent families) | **done** — 60 usable Open_Orthobench families, 0 parse failures, 0 duplicates (`agent_b/reports/phase1_trees.md`) |
 | 2 | `agent_b/` skeleton + the gating tests (column subset, import boundary, do-nothing, split leakage) | **done** (`agent_b/reports/phase2_report.md`, 16 passed / 1 skipped) |
-| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **done** — machinery + real pilot (`agent_b/reports/phase3_metrics.md`, `phase3_dryrun_synthetic.md`) |
+| 3 | tree evaluator (IQ-TREE `LG+G -fast -alrt 1000`), split recovery, nRF, noise floor | **done** — machinery (`src/agent_b/core/tree_eval.py`) + real pilot (`agent_b/reports/phase3_dryrun_synthetic.md`) |
 | 4 | trimmer wrappers (trimAl ×2, BMGE) + full label set | **done** (both verified, column-subset enforced) |
 | 5 | ESM trimmer (learned importance, column deletion only) | **implemented + validated on real data** (`agent_b/reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
 | 6 | train, thresholds learned from the tree outcomes, test once, end-to-end report | **done** — 60 families, 360 records, 13 candidates, nested CV + one-shot test + full statistics (`agent_b/reports/phase6_report.md`, `phase6_test_evaluation.md`) |
@@ -836,7 +824,7 @@ Other observations:
 9. **Multi-objective optimization** — Currently only optimizes gap_fraction
 10. **Improve ESM-2 alignment** — Affine gap penalties, larger models (ESM-2 15B)
 
-### Future direction (see also FutureUpdates.md)
+### Future direction (see PIPELINE_REPORT.md §8)
 - **Phase 2**: pLM perplexity-based difficulty prediction → pre-select tools before running
 - **Phase 3**: ProtT5/embedding-based alignment scoring as extra metric
 - **Phase 4**: Hybrid tool selection from embedding distances
@@ -921,7 +909,7 @@ python run_pipeline.py test.fasta -n 2
 - **Test suite:** ~30 tests passing
 - **Pfam families:** 30,007 (ready for batch processing)
 - **Batch builder:** Safe with signal handling, timeout enforcement, gzip resume sidecar
-- **Documentation:** README.md, HANDOFF.md, FutureUpdates.md, FlowChart.md (Mermaid system map), ALIGNMENT_SCORING.md (scoring reference), ContactPairMapping.md (contact-pair ideas)
+- **Documentation:** README.md, HANDOFF.md, FlowChart.md (Mermaid system map), PIPELINE_REPORT.md (the metrics + the open items) (scoring reference), ContactPairMapping.md (contact-pair ideas)
 
 ---
 

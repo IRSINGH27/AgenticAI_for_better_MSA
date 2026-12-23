@@ -80,4 +80,4 @@ benchmark/
   leaderboard in `report.txt` / `BENCHMARK_STATS.md` (the learned policy no
   longer takes that path).
 
-See [PLAN.md](../../trash/scripts/PLAN.md) for the full design.
+The harness's own docs describe the design; the pipeline's reports describe the results.

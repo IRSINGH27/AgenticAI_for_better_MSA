@@ -73,7 +73,7 @@ src/
                         leakage, metrics, decision, thresholds
 agent_b/
   reports/            phase0_plan, phase2_report, phase3_dryrun_synthetic,
-                      phase3_metrics, phase5_esm_trimmer, phase1_trees
+                      phase5_esm_trimmer, phase1_trees, phase6_report
   results/            tool_versions.txt
   policies/           tracked snapshot of knowledge/sim_trim_policy.json
 trainingTrees/         the real trees (one folder per family)
@@ -303,7 +303,7 @@ verdict; the lnL is the explanation.
 | 0 tools + plan | **done** (`reports/phase0_plan.md`) |
 | 1 tree validation | **done** — 60 usable families, 0 parse failures, 0 duplicates (`reports/phase1_trees.md`) |
 | 2 skeleton + gating tests | **done** (`reports/phase2_report.md`) |
-| 3 evaluator + labels | **done** — metric layer (`reports/phase3_metrics.md`) + 360 real labels |
+| 3 evaluator + labels | **done** — metric layer (`src/agent_b/core/tree_eval.py`) + 360 real labels |
 | 4 trimmer wrappers | **done** (trimAl ×2, BMGE, ESM) |
 | 5 ESM trimmer | **done** + validated on real data (`reports/phase5_esm_trimmer.md`); its thresholds became *learned candidates* (9 grid variants) |
 | 6 train + report | **done** — thresholds learned from the tree outcomes, nested CV, one-shot test, full statistics (`reports/phase6_report.md`, `phase6_test_evaluation.md`); verdict: do not trim |
